@@ -48,10 +48,10 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
       if (!Number.isFinite(v)) throw new Error(`সেটিংসের জন্য সঠিক সংখ্যা দিন: ${key}`);
       out[key] = v;
     }
-    if (out["self_cashback"] < 0) throw new Error("ক্যাশব্যাক ০ বা বেশি হতে হবে");
-    if (out["level1_percent"] < 0 || out["level1_percent"] > 100) throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
-    if (out["max_levels"] < 1 || out["max_levels"] > 10) throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
-    if (out["withdrawal_min"] < 0) throw new Error("সর্বনিম্ন উত্তোলন ০ বা বেশি হতে হবে");
+    if (out["self_cashback"]! < 0) throw new Error("ক্যাশব্যাক ০ বা বেশি হতে হবে");
+    if (out["level1_percent"]! < 0 || out["level1_percent"]! > 100) throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
+    if (out["max_levels"]! < 1 || out["max_levels"]! > 10) throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
+    if (out["withdrawal_min"]! < 0) throw new Error("সর্বনিম্ন উত্তোলন ০ বা বেশি হতে হবে");
     return out;
   })
   .handler(async ({ data, context }) => {

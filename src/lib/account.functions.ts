@@ -149,7 +149,7 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
       },
       {} as Record<string, number>,
     );
-    const minWithdrawal = Number.isFinite(settingsMap["withdrawal_min"]) ? settingsMap["withdrawal_min"] : 100;
+    const minWithdrawal = Number.isFinite(settingsMap["withdrawal_min"]) ? settingsMap["withdrawal_min"]! : 100;
     if (data.amount < minWithdrawal) throw new Error(`সর্বনিম্ন ${minWithdrawal} টাকা উত্তোলন করা যাবে`);
 
     const balance = Number(profile?.wallet_balance ?? 0);
