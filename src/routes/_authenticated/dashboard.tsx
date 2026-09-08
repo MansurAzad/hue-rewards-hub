@@ -114,13 +114,13 @@ function Dashboard() {
             <section className="panel-card p-6">
               <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-                {data.levels.slice(0, 8).map((l) => (
+                {data.levels.slice(0, getSetting(data.settings, "max_levels")).map((l) => (
                   <div key={l.level} className="border border-line bg-ink p-3">
                     <p className="font-display text-xs uppercase text-muted-foreground">লেভেল {l.level}</p>
                     <p className="font-display text-xl text-foreground">{l.members} জন</p>
                     <p className="text-xs text-accent">{taka(l.earned)} আয়</p>
                     <p className="text-[10px] text-muted-foreground">
-                      {LEVEL_REWARDS.find((r) => r.level === l.level)?.label}
+                      {settingsToLevelRewards(data.settings).find((r) => r.level === l.level)?.label}
                     </p>
                   </div>
                 ))}
