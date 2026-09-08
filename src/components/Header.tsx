@@ -70,7 +70,7 @@ export function Footer() {
         <span className="font-display text-sm uppercase tracking-wide text-muted-foreground">
           BoltBasket · ক্যাশ অন ডেলিভারি · ঢাকা, বাংলাদেশ
         </span>
-        <span className="font-display text-xs tracking-wide text-muted-foreground">৳ · BDT · ৮ লেভেল রেফারেল</span>
+        <span className="font-display text-xs tracking-wide text-muted-foreground">৳ · BDT · ১০ লেভেল রেফারেল</span>
       </div>
     </footer>
   );
