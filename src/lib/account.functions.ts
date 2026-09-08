@@ -8,7 +8,7 @@ export const getDashboard = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
 
-    const [{ data: profile }, { data: orders }, { data: txs }, { data: withdrawals }, { data: roles }] =
+    const [{ data: profile }, { data: orders }, { data: txs }, { data: withdrawals }, { data: roles }, { data: settings }] =
       await Promise.all([
         supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
         supabase.from("orders").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -20,6 +20,7 @@ export const getDashboard = createServerFn({ method: "GET" })
           .limit(50),
         supabase.from("withdrawals").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
         supabase.from("user_roles").select("role").eq("user_id", userId),
+        supabase.from("commission_settings").select("*"),
       ]);
 
     // Downline counts per level need to look past RLS, so use the trusted client
@@ -48,6 +49,14 @@ export const getDashboard = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(20);
 
+    const settingsMap = (settings ?? []).reduce(
+      (acc, row) => {
+        acc[row.key] = Number(row.value);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+
     return {
       profile,
       orders: orders ?? [],
@@ -56,6 +65,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       levels,
       directs: directs ?? [],
       isAdmin: (roles ?? []).some((r) => r.role === "admin"),
+      settings: settingsMap,
     };
   });
 
