@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { listProducts } from "@/lib/shop.functions";
+import { listProducts, getPublicCommissionSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
-import { taka, LEVEL_REWARDS } from "@/lib/format";
+import { taka, settingsToLevelRewards, getSetting } from "@/lib/format";
 
 const productsQuery = queryOptions({
   queryKey: ["products"],
