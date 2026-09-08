@@ -10,6 +10,11 @@ const productsQuery = queryOptions({
   queryFn: () => listProducts(),
 });
 
+const settingsQuery = queryOptions({
+  queryKey: ["commission-settings"],
+  queryFn: () => getPublicCommissionSettings(),
+});
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
