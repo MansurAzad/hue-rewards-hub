@@ -89,7 +89,7 @@ function Dashboard() {
               <Stat
                 label="টিম মেম্বার"
                 value={String(data.levels.reduce((s, l) => s + l.members, 0))}
-                hint="৮ লেভেল পর্যন্ত বোনাস"
+                hint={`${getSetting(data.settings, "max_levels")} লেভেল পর্যন্ত বোনাস`}
               />
             </div>
 
