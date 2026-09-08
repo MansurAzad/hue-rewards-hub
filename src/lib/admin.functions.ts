@@ -9,6 +9,60 @@ async function assertAdmin(supabase: SupabaseClient<Database>, userId: string) {
   if (!data) throw new Error("Forbidden");
 }
 
+const SETTING_KEYS = [
+  "self_cashback",
+  "level1_percent",
+  "level2_fixed",
+  "level3_fixed",
+  "level4_fixed",
+  "level5_fixed",
+  "level6_fixed",
+  "level7_fixed",
+  "level8_fixed",
+  "max_levels",
+  "withdrawal_min",
+];
+
+export const getCommissionSettings = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { data, error } = await context.supabase.from("commission_settings").select("*").in("key", SETTING_KEYS);
+    if (error) throw new Error(error.message);
+    return (data ?? []).reduce(
+      (acc, row) => {
+        acc[row.key] = Number(row.value);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+  });
+
+export const updateCommissionSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: Record<string, number>) => {
+    const out: Record<string, number> = {};
+    for (const key of SETTING_KEYS) {
+      if (!(key in data)) continue;
+      const v = Number(data[key]);
+      if (!Number.isFinite(v)) throw new Error(`সেটিংসের জন্য সঠিক সংখ্যা দিন: ${key}`);
+      out[key] = v;
+    }
+    if (out["self_cashback"]! < 0) throw new Error("ক্যাশব্যাক ০ বা বেশি হতে হবে");
+    if (out["level1_percent"]! < 0 || out["level1_percent"]! > 100) throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
+    if (out["max_levels"]! < 1 || out["max_levels"]! > 10) throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
+    if (out["withdrawal_min"]! < 0) throw new Error("সর্বনিম্ন উত্তোলন ০ বা বেশি হতে হবে");
+    return out;
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const now = new Date().toISOString();
+    const rows = Object.entries(data).map(([key, value]) => ({ key, value, updated_at: now }));
+    const { error } = await context.supabase.from("commission_settings").upsert(rows);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

@@ -1,13 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { listProducts } from "@/lib/shop.functions";
+import { listProducts, getPublicCommissionSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
-import { taka, LEVEL_REWARDS } from "@/lib/format";
+import { taka, settingsToLevelRewards, getSetting } from "@/lib/format";
 
 const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: () => listProducts(),
+});
+
+const settingsQuery = queryOptions({
+  queryKey: ["commission-settings"],
+  queryFn: () => getPublicCommissionSettings(),
 });
 
 export const Route = createFileRoute("/")({
@@ -17,7 +22,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "নাম, মোবাইল আর ঠিকানা দিয়েই অর্ডার করুন, পণ্য হাতে পেয়ে টাকা দিন। ৮ লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে জমা হয়।",
+          "নাম, মোবাইল আর ঠিকানা দিয়েই অর্ডার করুন, পণ্য হাতে পেয়ে টাকা দিন। ১০ লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে জমা হয়।",
       },
       { property: "og:title", content: "BoltBasket — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
       {
@@ -26,13 +31,15 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(productsQuery),
+  loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(productsQuery), context.queryClient.ensureQueryData(settingsQuery)]),
   component: Index,
 });
 
 function Index() {
   const { data: products } = useSuspenseQuery(productsQuery);
+  const { data: settings } = useSuspenseQuery(settingsQuery);
   const { add } = useCart();
+  const levelRewards = settingsToLevelRewards(settings);
 
   return (
     <div className="min-h-screen bg-ink">
@@ -130,9 +137,9 @@ function Index() {
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="border border-line bg-ink p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">নিজের কেনাকাটা</p>
-              <p className="mt-1 font-display text-2xl text-accent">৳১০০</p>
+              <p className="mt-1 font-display text-2xl text-accent">৳{getSetting(settings, "self_cashback")}</p>
             </div>
-            {LEVEL_REWARDS.map((l) => (
+            {levelRewards.map((l) => (
               <div key={l.level} className="border border-line bg-ink p-4">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">লেভেল {l.level}</p>
                 <p className="mt-1 font-display text-2xl text-foreground">{l.label}</p>

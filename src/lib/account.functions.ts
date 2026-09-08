@@ -8,7 +8,7 @@ export const getDashboard = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
 
-    const [{ data: profile }, { data: orders }, { data: txs }, { data: withdrawals }, { data: roles }] =
+    const [{ data: profile }, { data: orders }, { data: txs }, { data: withdrawals }, { data: roles }, { data: settings }] =
       await Promise.all([
         supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
         supabase.from("orders").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -20,6 +20,7 @@ export const getDashboard = createServerFn({ method: "GET" })
           .limit(50),
         supabase.from("withdrawals").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
         supabase.from("user_roles").select("role").eq("user_id", userId),
+        supabase.from("commission_settings").select("*"),
       ]);
 
     // Downline counts per level need to look past RLS, so use the trusted client
@@ -48,6 +49,14 @@ export const getDashboard = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .limit(20);
 
+    const settingsMap = (settings ?? []).reduce(
+      (acc, row) => {
+        acc[row.key] = Number(row.value);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+
     return {
       profile,
       orders: orders ?? [],
@@ -56,6 +65,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       levels,
       directs: directs ?? [],
       isAdmin: (roles ?? []).some((r) => r.role === "admin"),
+      settings: settingsMap,
     };
   });
 
@@ -120,14 +130,28 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
   .inputValidator((data: { amount: number; method: string; account_number: string }) => {
     const amount = Number(data.amount);
     const account = data.account_number.trim();
-    if (!Number.isFinite(amount) || amount < 100) throw new Error("সর্বনিম্ন ১০০ টাকা উত্তোলন করা যাবে");
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("সঠিক পরিমাণ দিন");
     if (!["bkash", "nagad", "rocket"].includes(data.method)) throw new Error("পেমেন্ট মাধ্যম নির্বাচন করুন");
     if (!/^01[3-9]\d{8}$/.test(account)) throw new Error("সঠিক অ্যাকাউন্ট নম্বর দিন");
     return { amount, method: data.method, account_number: account };
   })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: profile } = await supabase.from("profiles").select("wallet_balance").eq("id", userId).maybeSingle();
+
+    const [{ data: profile }, { data: settings }] = await Promise.all([
+      supabase.from("profiles").select("wallet_balance").eq("id", userId).maybeSingle(),
+      supabase.from("commission_settings").select("*"),
+    ]);
+    const settingsMap = (settings ?? []).reduce(
+      (acc, row) => {
+        acc[row.key] = Number(row.value);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+    const minWithdrawal = Number.isFinite(settingsMap["withdrawal_min"]) ? settingsMap["withdrawal_min"]! : 100;
+    if (data.amount < minWithdrawal) throw new Error(`সর্বনিম্ন ${minWithdrawal} টাকা উত্তোলন করা যাবে`);
+
     const balance = Number(profile?.wallet_balance ?? 0);
 
     const { data: pending } = await supabase

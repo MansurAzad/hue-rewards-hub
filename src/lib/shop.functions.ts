@@ -39,3 +39,16 @@ export const getProduct = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     return row;
   });
+
+export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.from("commission_settings").select("*");
+  if (error) throw new Error(error.message);
+  return (data ?? []).reduce(
+    (acc, row) => {
+      acc[row.key] = Number(row.value);
+      return acc;
+    },
+    {} as Record<string, number>,
+  );
+});
