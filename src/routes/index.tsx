@@ -31,13 +31,15 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(productsQuery),
+  loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(productsQuery), context.queryClient.ensureQueryData(settingsQuery)]),
   component: Index,
 });
 
 function Index() {
   const { data: products } = useSuspenseQuery(productsQuery);
+  const { data: settings } = useSuspenseQuery(settingsQuery);
   const { add } = useCart();
+  const levelRewards = settingsToLevelRewards(settings);
 
   return (
     <div className="min-h-screen bg-ink">
