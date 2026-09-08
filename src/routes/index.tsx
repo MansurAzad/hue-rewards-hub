@@ -137,9 +137,9 @@ function Index() {
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
             <div className="border border-line bg-ink p-4">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">নিজের কেনাকাটা</p>
-              <p className="mt-1 font-display text-2xl text-accent">৳১০০</p>
+              <p className="mt-1 font-display text-2xl text-accent">৳{getSetting(settings, "self_cashback")}</p>
             </div>
-            {LEVEL_REWARDS.map((l) => (
+            {levelRewards.map((l) => (
               <div key={l.level} className="border border-line bg-ink p-4">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">লেভেল {l.level}</p>
                 <p className="mt-1 font-display text-2xl text-foreground">{l.label}</p>
