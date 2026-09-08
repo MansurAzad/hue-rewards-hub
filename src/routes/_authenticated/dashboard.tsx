@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { getDashboard, requestWithdrawal } from "@/lib/account.functions";
-import { taka, LEVEL_REWARDS } from "@/lib/format";
+import { taka, settingsToLevelRewards, getSetting } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
