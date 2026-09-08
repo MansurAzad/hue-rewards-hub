@@ -33,7 +33,7 @@ const DEFAULT_SETTINGS: CommissionSettings = {
 export function getSetting(settings: CommissionSettings | null | undefined, key: keyof typeof DEFAULT_SETTINGS): number {
   const v = settings?.[key];
   if (typeof v === "number" && Number.isFinite(v)) return v;
-  return DEFAULT_SETTINGS[key];
+  return DEFAULT_SETTINGS[key] ?? 0;
 }
 
 export function settingsToLevelRewards(settings: CommissionSettings | null | undefined): { level: number; label: string }[] {

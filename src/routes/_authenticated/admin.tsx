@@ -216,19 +216,18 @@ function ProductsTab({ products }: { products: Awaited<ReturnType<typeof getAdmi
     if (!editing) return;
     setBusy(true);
     try {
-      await save({
-        data: {
-          id: editing.id,
-          name: editing.name ?? "",
-          description: editing.description ?? "",
-          category: editing.category ?? "",
-          price: Number(editing.price ?? 0),
-          compare_at_price: editing.compare_at_price ? Number(editing.compare_at_price) : null,
-          image_url: editing.image_url ?? "",
-          stock: Number(editing.stock ?? 0),
-          is_active: editing.is_active ?? true,
-        },
-      });
+      const payload: Parameters<typeof save>[0]["data"] = {
+        name: editing.name ?? "",
+        description: editing.description ?? "",
+        category: editing.category ?? "",
+        price: Number(editing.price ?? 0),
+        compare_at_price: editing.compare_at_price ? Number(editing.compare_at_price) : null,
+        image_url: editing.image_url ?? "",
+        stock: Number(editing.stock ?? 0),
+        is_active: editing.is_active ?? true,
+      };
+      if (editing.id) payload.id = editing.id;
+      await save({ data: payload });
       setEditing(null);
       await qc.invalidateQueries({ queryKey: ["admin"] });
       await qc.invalidateQueries({ queryKey: ["products"] });

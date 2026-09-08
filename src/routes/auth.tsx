@@ -7,10 +7,12 @@ import { useSession } from "@/lib/use-session";
 type Search = { ref?: string; redirect?: string };
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>): Search => ({
-    ref: typeof search["ref"] === "string" ? search["ref"] : undefined,
-    redirect: typeof search["redirect"] === "string" ? search["redirect"] : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): Search => {
+    const out: Search = {};
+    if (typeof search["ref"] === "string") out.ref = search["ref"];
+    if (typeof search["redirect"] === "string") out.redirect = search["redirect"];
+    return out;
+  },
   head: () => ({
     meta: [
       { title: "লগইন ও রেজিস্ট্রেশন — BoltBasket" },
