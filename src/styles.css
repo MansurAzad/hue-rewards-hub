@@ -1,0 +1,108 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * BoltBasket design system — "diagonal kinetic energy".
+ * All colors are oklch semantic tokens. Never hardcode colors in components.
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-display: "Oswald", sans-serif;
+  --font-sans: "Manrope", "Hind Siliguri", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-success: var(--success);
+  --color-sidebar: var(--panel);
+  --color-sidebar-foreground: var(--foreground);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-foreground);
+  --color-sidebar-accent: var(--accent);
+  --color-sidebar-accent-foreground: var(--accent-foreground);
+  --color-sidebar-border: var(--line);
+  --color-sidebar-ring: var(--ring);
+}
+
+:root {
+  --radius: 0rem;
+  --ink: oklch(0.16 0.012 260);
+  --panel: oklch(0.22 0.013 260);
+  --line: oklch(0.31 0.014 260);
+  --brand: oklch(0.64 0.23 30);
+  --accent: oklch(0.83 0.17 85);
+  --success: oklch(0.72 0.16 155);
+
+  --background: var(--ink);
+  --foreground: oklch(0.98 0 0);
+  --card: var(--panel);
+  --card-foreground: oklch(0.98 0 0);
+  --popover: var(--panel);
+  --popover-foreground: oklch(0.98 0 0);
+  --primary: var(--brand);
+  --primary-foreground: oklch(0.16 0.012 260);
+  --secondary: var(--panel);
+  --secondary-foreground: oklch(0.98 0 0);
+  --muted: var(--panel);
+  --muted-foreground: oklch(0.68 0.008 260);
+  --accent-foreground: oklch(0.16 0.012 260);
+  --destructive: oklch(0.62 0.23 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand);
+}
+
+@utility clip-diag {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 18px 100%);
+}
+
+@utility panel-card {
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
