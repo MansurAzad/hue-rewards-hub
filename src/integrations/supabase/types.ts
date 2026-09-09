@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      addresses: {
+        Row: {
+          address: string
+          city: string
+          created_at: string
+          full_name: string
+          id: string
+          is_default: boolean
+          is_inside_dhaka: boolean
+          label: string
+          phone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          address?: string
+          city?: string
+          created_at?: string
+          full_name?: string
+          id?: string
+          is_default?: boolean
+          is_inside_dhaka?: boolean
+          label?: string
+          phone?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          address?: string
+          city?: string
+          created_at?: string
+          full_name?: string
+          id?: string
+          is_default?: boolean
+          is_inside_dhaka?: boolean
+          label?: string
+          phone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       commission_settings: {
         Row: {
           description: string
@@ -32,6 +74,78 @@ export type Database = {
           key?: string
           updated_at?: string
           value?: number
+        }
+        Relationships: []
+      }
+      coupons: {
+        Row: {
+          code: string
+          created_at: string
+          discount_type: string
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          max_uses: number
+          min_order: number
+          updated_at: string
+          used_count: number
+          value: number
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          discount_type?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_uses?: number
+          min_order?: number
+          updated_at?: string
+          used_count?: number
+          value?: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          discount_type?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_uses?: number
+          min_order?: number
+          updated_at?: string
+          used_count?: number
+          value?: number
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          link: string
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string
+          read_at?: string | null
+          title?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          link?: string
+          read_at?: string | null
+          title?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -77,41 +191,141 @@ export type Database = {
           },
         ]
       }
+      order_status_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          id: string
+          note: string
+          order_id: string
+          status: string
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string
+          order_id: string
+          status: string
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string
+          order_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_history_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           address: string
+          cancel_reason: string
           commissions_paid: boolean
+          coupon_code: string
           created_at: string
           customer_name: string
+          delivery_charge: number
+          discount: number
           id: string
+          is_inside_dhaka: boolean
+          note: string
           phone: string
           status: string
+          subtotal: number
           total: number
+          updated_at: string
           user_id: string
         }
         Insert: {
           address: string
+          cancel_reason?: string
           commissions_paid?: boolean
+          coupon_code?: string
           created_at?: string
           customer_name: string
+          delivery_charge?: number
+          discount?: number
           id?: string
+          is_inside_dhaka?: boolean
+          note?: string
           phone: string
           status?: string
+          subtotal?: number
           total: number
+          updated_at?: string
           user_id: string
         }
         Update: {
           address?: string
+          cancel_reason?: string
           commissions_paid?: boolean
+          coupon_code?: string
           created_at?: string
           customer_name?: string
+          delivery_charge?: number
+          discount?: number
           id?: string
+          is_inside_dhaka?: boolean
+          note?: string
           phone?: string
           status?: string
+          subtotal?: number
           total?: number
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
+      }
+      product_reviews: {
+        Row: {
+          comment: string
+          created_at: string
+          id: string
+          product_id: string
+          rating: number
+          reviewer_name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          comment?: string
+          created_at?: string
+          id?: string
+          product_id: string
+          rating?: number
+          reviewer_name?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          comment?: string
+          created_at?: string
+          id?: string
+          product_id?: string
+          rating?: number
+          reviewer_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_reviews_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       products: {
         Row: {
@@ -122,9 +336,11 @@ export type Database = {
           id: string
           image_url: string
           is_active: boolean
+          is_featured: boolean
           name: string
           price: number
           stock: number
+          updated_at: string
         }
         Insert: {
           category?: string
@@ -134,9 +350,11 @@ export type Database = {
           id?: string
           image_url?: string
           is_active?: boolean
+          is_featured?: boolean
           name: string
           price: number
           stock?: number
+          updated_at?: string
         }
         Update: {
           category?: string
@@ -146,14 +364,17 @@ export type Database = {
           id?: string
           image_url?: string
           is_active?: boolean
+          is_featured?: boolean
           name?: string
           price?: number
           stock?: number
+          updated_at?: string
         }
         Relationships: []
       }
       profiles: {
         Row: {
+          avatar_url: string
           created_at: string
           email: string
           full_name: string
@@ -165,6 +386,7 @@ export type Database = {
           wallet_balance: number
         }
         Insert: {
+          avatar_url?: string
           created_at?: string
           email?: string
           full_name?: string
@@ -176,6 +398,7 @@ export type Database = {
           wallet_balance?: number
         }
         Update: {
+          avatar_url?: string
           created_at?: string
           email?: string
           full_name?: string
@@ -264,6 +487,35 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wishlists: {
+        Row: {
+          created_at: string
+          id: string
+          product_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          product_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          product_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wishlists_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
         ]
