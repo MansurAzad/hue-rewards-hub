@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
+const PRODUCT_COLUMNS = "id, name, description, category, price, compare_at_price, image_url, stock, is_featured";
+
 function publicClient() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
   return createClient<Database>(process.env["SUPABASE_URL"]!, key, {
@@ -17,27 +19,75 @@ function publicClient() {
   });
 }
 
+type RatingMap = Record<string, { rating: number; count: number }>;
+
+async function ratingsFor(productIds: string[]): Promise<RatingMap> {
+  if (productIds.length === 0) return {};
+  const { data } = await publicClient().from("product_reviews").select("product_id, rating").in("product_id", productIds);
+  const acc: Record<string, { sum: number; count: number }> = {};
+  for (const row of data ?? []) {
+    const cur = acc[row.product_id] ?? { sum: 0, count: 0 };
+    cur.sum += Number(row.rating);
+    cur.count += 1;
+    acc[row.product_id] = cur;
+  }
+  const out: RatingMap = {};
+  for (const [id, v] of Object.entries(acc)) {
+    out[id] = { rating: Math.round((v.sum / v.count) * 10) / 10, count: v.count };
+  }
+  return out;
+}
+
 export const listProducts = createServerFn({ method: "GET" }).handler(async () => {
   const { data, error } = await publicClient()
     .from("products")
-    .select("id, name, description, category, price, compare_at_price, image_url, stock")
+    .select(PRODUCT_COLUMNS)
     .eq("is_active", true)
     .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
-  return data ?? [];
+  const products = data ?? [];
+  const ratings = await ratingsFor(products.map((p) => p.id));
+  return products.map((p) => ({
+    ...p,
+    rating: ratings[p.id]?.rating ?? 0,
+    review_count: ratings[p.id]?.count ?? 0,
+  }));
 });
 
 export const getProduct = createServerFn({ method: "GET" })
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data }) => {
-    const { data: row, error } = await publicClient()
+    const client = publicClient();
+    const { data: row, error } = await client
       .from("products")
-      .select("id, name, description, category, price, compare_at_price, image_url, stock")
+      .select(PRODUCT_COLUMNS)
       .eq("id", data.id)
       .eq("is_active", true)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    return row;
+    if (!row) return null;
+
+    const [{ data: reviews }, { data: related }] = await Promise.all([
+      client
+        .from("product_reviews")
+        .select("id, user_id, reviewer_name, rating, comment, created_at")
+        .eq("product_id", data.id)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      client
+        .from("products")
+        .select(PRODUCT_COLUMNS)
+        .eq("is_active", true)
+        .eq("category", row.category)
+        .neq("id", row.id)
+        .limit(4),
+    ]);
+
+    const list = reviews ?? [];
+    const count = list.length;
+    const rating = count === 0 ? 0 : Math.round((list.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10;
+
+    return { ...row, rating, review_count: count, reviews: list, related: related ?? [] };
   });
 
 export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () => {

@@ -21,6 +21,9 @@ const SETTING_KEYS = [
   "level8_fixed",
   "max_levels",
   "withdrawal_min",
+  "delivery_charge_dhaka",
+  "delivery_charge_outside",
+  "free_delivery_min",
 ];
 
 export const getCommissionSettings = createServerFn({ method: "GET" })
@@ -46,12 +49,13 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
       if (!(key in data)) continue;
       const v = Number(data[key]);
       if (!Number.isFinite(v)) throw new Error(`সেটিংসের জন্য সঠিক সংখ্যা দিন: ${key}`);
+      if (v < 0) throw new Error(`${key} ঋণাত্মক হতে পারবে না`);
       out[key] = v;
     }
-    if (out["self_cashback"]! < 0) throw new Error("ক্যাশব্যাক ০ বা বেশি হতে হবে");
-    if (out["level1_percent"]! < 0 || out["level1_percent"]! > 100) throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
-    if (out["max_levels"]! < 1 || out["max_levels"]! > 10) throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
-    if (out["withdrawal_min"]! < 0) throw new Error("সর্বনিম্ন উত্তোলন ০ বা বেশি হতে হবে");
+    if (out["level1_percent"] !== undefined && out["level1_percent"] > 100)
+      throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
+    if (out["max_levels"] !== undefined && (out["max_levels"] < 1 || out["max_levels"] > 10))
+      throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
     return out;
   })
   .handler(async ({ data, context }) => {
@@ -69,53 +73,182 @@ export const getAdminData = createServerFn({ method: "GET" })
     await assertAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [{ data: products }, { data: orders }, { data: profiles }, { data: withdrawals }, { data: txs }] =
-      await Promise.all([
-        supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
-        supabaseAdmin.from("orders").select("*").order("created_at", { ascending: false }).limit(200),
-        supabaseAdmin.from("profiles").select("*").order("created_at", { ascending: false }).limit(500),
-        supabaseAdmin.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(200),
-        supabaseAdmin
-          .from("wallet_transactions")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(200),
-      ]);
+    const [
+      { data: products },
+      { data: orders },
+      { data: profiles },
+      { data: withdrawals },
+      { data: txs },
+      { data: coupons },
+      { data: items },
+      { data: reviews },
+      { data: roles },
+    ] = await Promise.all([
+      supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
+      supabaseAdmin.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
+      supabaseAdmin.from("profiles").select("*").order("created_at", { ascending: false }).limit(1000),
+      supabaseAdmin.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(500),
+      supabaseAdmin.from("wallet_transactions").select("*").order("created_at", { ascending: false }).limit(1000),
+      supabaseAdmin.from("coupons").select("*").order("created_at", { ascending: false }),
+      supabaseAdmin.from("order_items").select("*").limit(3000),
+      supabaseAdmin
+        .from("product_reviews")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      supabaseAdmin.from("user_roles").select("user_id, role"),
+    ]);
 
     const orderList = orders ?? [];
-    const revenue = orderList
-      .filter((o) => o.status === "delivered")
-      .reduce((s, o) => s + Number(o.total), 0);
+    const itemList = items ?? [];
+    const delivered = orderList.filter((o) => o.status === "delivered");
+    const revenue = delivered.reduce((s, o) => s + Number(o.total), 0);
+
+    // sales by day (last 30 days)
+    const byDay = new Map<string, { date: string; orders: number; revenue: number }>();
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      byDay.set(d, { date: d, orders: 0, revenue: 0 });
+    }
+    for (const o of orderList) {
+      const d = o.created_at.slice(0, 10);
+      const row = byDay.get(d);
+      if (!row) continue;
+      row.orders += 1;
+      if (o.status === "delivered") row.revenue += Number(o.total);
+    }
+
+    // top products
+    const productTotals = new Map<string, { name: string; quantity: number; revenue: number }>();
+    for (const it of itemList) {
+      const cur = productTotals.get(it.product_name) ?? { name: it.product_name, quantity: 0, revenue: 0 };
+      cur.quantity += it.quantity;
+      cur.revenue += Number(it.unit_price) * it.quantity;
+      productTotals.set(it.product_name, cur);
+    }
+    const topProducts = [...productTotals.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 8);
+
+    const adminIds = new Set((roles ?? []).filter((r) => r.role === "admin").map((r) => r.user_id));
+    const txList = txs ?? [];
+    const wdList = withdrawals ?? [];
+    const productList = products ?? [];
 
     return {
-      products: products ?? [],
+      products: productList,
       orders: orderList,
-      users: profiles ?? [],
-      withdrawals: withdrawals ?? [],
-      transactions: txs ?? [],
+      orderItems: itemList,
+      users: (profiles ?? []).map((p) => ({ ...p, is_admin: adminIds.has(p.id) })),
+      withdrawals: wdList,
+      transactions: txList,
+      coupons: coupons ?? [],
+      reviews: reviews ?? [],
+      reports: { byDay: [...byDay.values()], topProducts },
       stats: {
         revenue,
-        openOrders: orderList.filter((o) => o.status === "pending" || o.status === "shipped").length,
+        aov: delivered.length ? Math.round(revenue / delivered.length) : 0,
+        totalOrders: orderList.length,
+        openOrders: orderList.filter((o) => o.status === "pending" || o.status === "confirmed" || o.status === "shipped")
+          .length,
+        cancelledOrders: orderList.filter((o) => o.status === "cancelled").length,
+        deliveredOrders: delivered.length,
         totalUsers: (profiles ?? []).length,
         activeUsers: (profiles ?? []).filter((p) => p.is_active).length,
-        commissionPaid: (txs ?? []).filter((t) => Number(t.amount) > 0).reduce((s, t) => s + Number(t.amount), 0),
-        pendingWithdrawals: (withdrawals ?? []).filter((w) => w.status === "pending").length,
+        walletLiability: (profiles ?? []).reduce((s, p) => s + Number(p.wallet_balance), 0),
+        commissionPaid: txList.filter((t) => t.kind === "referral").reduce((s, t) => s + Number(t.amount), 0),
+        cashbackPaid: txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
+        withdrawnTotal: wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
+        pendingWithdrawals: wdList.filter((w) => w.status === "pending").length,
+        pendingWithdrawalAmount: wdList
+          .filter((w) => w.status === "pending")
+          .reduce((s, w) => s + Number(w.amount), 0),
+        lowStock: productList.filter((p) => p.is_active && p.stock <= 5).length,
+        outOfStock: productList.filter((p) => p.is_active && p.stock === 0).length,
+        activeProducts: productList.filter((p) => p.is_active).length,
       },
     };
   });
 
+export const getAdminOrderDetail = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: order }, { data: items }, { data: history }] = await Promise.all([
+      supabaseAdmin.from("orders").select("*").eq("id", data.id).maybeSingle(),
+      supabaseAdmin.from("order_items").select("*").eq("order_id", data.id),
+      supabaseAdmin
+        .from("order_status_history")
+        .select("*")
+        .eq("order_id", data.id)
+        .order("created_at", { ascending: true }),
+    ]);
+    if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
+    return { order, items: items ?? [], history: history ?? [] };
+  });
+
 export const updateOrderStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { orderId: string; status: string }) => {
-    if (!["pending", "shipped", "delivered", "cancelled"].includes(data.status)) throw new Error("Invalid status");
-    return data;
+  .inputValidator((data: { orderId: string; status: string; note?: string }) => {
+    if (!["pending", "confirmed", "shipped", "delivered", "cancelled"].includes(data.status))
+      throw new Error("Invalid status");
+    return { orderId: data.orderId, status: data.status, note: (data.note ?? "").trim().slice(0, 300) };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { error } = await supabaseAdmin.from("orders").update({ status: data.status }).eq("id", data.orderId);
+    const { data: order } = await supabaseAdmin
+      .from("orders")
+      .select("id, user_id, status, total")
+      .eq("id", data.orderId)
+      .maybeSingle();
+    if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
+    if (order.status === data.status) return { ok: true };
+
+    const { error } = await supabaseAdmin
+      .from("orders")
+      .update({
+        status: data.status,
+        updated_at: new Date().toISOString(),
+        ...(data.status === "cancelled" ? { cancel_reason: data.note || "অ্যাডমিন বাতিল করেছেন" } : {}),
+      })
+      .eq("id", data.orderId);
     if (error) throw new Error(error.message);
+
+    // restore stock when cancelling a non-cancelled order
+    if (data.status === "cancelled" && order.status !== "cancelled") {
+      const { data: items } = await supabaseAdmin
+        .from("order_items")
+        .select("product_id, quantity")
+        .eq("order_id", order.id);
+      for (const it of items ?? []) {
+        if (!it.product_id) continue;
+        const { data: p } = await supabaseAdmin.from("products").select("stock").eq("id", it.product_id).maybeSingle();
+        if (p) await supabaseAdmin.from("products").update({ stock: p.stock + it.quantity }).eq("id", it.product_id);
+      }
+    }
+
+    await supabaseAdmin.from("order_status_history").insert({
+      order_id: order.id,
+      status: data.status,
+      note: data.note,
+      changed_by: context.userId,
+    });
+
+    const STATUS_BN: Record<string, string> = {
+      pending: "পেন্ডিং",
+      confirmed: "কনফার্ম হয়েছে",
+      shipped: "পাঠানো হয়েছে",
+      delivered: "ডেলিভারি সম্পন্ন",
+      cancelled: "বাতিল হয়েছে",
+    };
+    await supabaseAdmin.from("notifications").insert({
+      user_id: order.user_id,
+      title: `অর্ডার ${STATUS_BN[data.status] ?? data.status}`,
+      body: data.note || `আপনার ৳${Number(order.total)} টাকার অর্ডারের স্ট্যাটাস: ${STATUS_BN[data.status]}`,
+      link: `/orders/${order.id}`,
+    });
 
     if (data.status === "delivered") {
       const { error: rpcErr } = await supabaseAdmin.rpc("distribute_commissions", { _order_id: data.orderId });
@@ -137,6 +270,7 @@ export const saveProduct = createServerFn({ method: "POST" })
       image_url: string;
       stock: number;
       is_active: boolean;
+      is_featured: boolean;
     }) => {
       if (!data.name.trim()) throw new Error("পণ্যের নাম দিন");
       if (!Number.isFinite(Number(data.price)) || Number(data.price) <= 0) throw new Error("সঠিক দাম দিন");
@@ -155,6 +289,8 @@ export const saveProduct = createServerFn({ method: "POST" })
       image_url: data.image_url.trim(),
       stock: Math.max(0, Math.floor(Number(data.stock) || 0)),
       is_active: data.is_active,
+      is_featured: data.is_featured,
+      updated_at: new Date().toISOString(),
     };
     const { error } = data.id
       ? await supabaseAdmin.from("products").update(row).eq("id", data.id)
@@ -174,9 +310,83 @@ export const deleteProduct = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const adjustStock = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; stock: number }) => {
+    const stock = Math.max(0, Math.floor(Number(data.stock)));
+    if (!Number.isFinite(stock)) throw new Error("সঠিক স্টক সংখ্যা দিন");
+    return { id: data.id, stock };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("products").update({ stock: data.stock }).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const saveCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      id?: string;
+      code: string;
+      discount_type: string;
+      value: number;
+      min_order: number;
+      max_uses: number;
+      expires_at: string | null;
+      is_active: boolean;
+    }) => {
+      const code = data.code.trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{3,40}$/.test(code)) throw new Error("কুপন কোডে ৩-৪০টি ইংরেজি অক্ষর/সংখ্যা ব্যবহার করুন");
+      if (!["percent", "fixed"].includes(data.discount_type)) throw new Error("ছাড়ের ধরন নির্বাচন করুন");
+      const value = Number(data.value);
+      if (!Number.isFinite(value) || value <= 0) throw new Error("সঠিক ছাড়ের পরিমাণ দিন");
+      if (data.discount_type === "percent" && value > 100) throw new Error("শতকরা ছাড় ১০০ এর বেশি হতে পারবে না");
+      return {
+        ...data,
+        code,
+        value,
+        min_order: Math.max(0, Number(data.min_order) || 0),
+        max_uses: Math.max(0, Math.floor(Number(data.max_uses) || 0)),
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const row = {
+      code: data.code,
+      discount_type: data.discount_type,
+      value: data.value,
+      min_order: data.min_order,
+      max_uses: data.max_uses,
+      expires_at: data.expires_at ? new Date(data.expires_at).toISOString() : null,
+      is_active: data.is_active,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = data.id
+      ? await supabaseAdmin.from("coupons").update(row).eq("id", data.id)
+      : await supabaseAdmin.from("coupons").insert(row);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const deleteCoupon = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("coupons").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 export const processWithdrawal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { id: string; approve: boolean }) => data)
+  .inputValidator((data: { id: string; approve: boolean; note?: string }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -211,5 +421,113 @@ export const processWithdrawal = createServerFn({ method: "POST" })
       .update({ status: data.approve ? "approved" : "rejected", processed_at: new Date().toISOString() })
       .eq("id", data.id);
     if (uErr) throw new Error(uErr.message);
+
+    await supabaseAdmin.from("notifications").insert({
+      user_id: wd.user_id,
+      title: data.approve ? "উত্তোলন অনুমোদিত" : "উত্তোলন বাতিল",
+      body: data.approve
+        ? `৳${Number(wd.amount)} টাকা ${wd.method} (${wd.account_number}) এ পাঠানো হয়েছে।`
+        : data.note || `৳${Number(wd.amount)} টাকার উত্তোলন রিকোয়েস্ট বাতিল করা হয়েছে।`,
+      link: "/dashboard",
+    });
+
     return { ok: true };
+  });
+
+export const adjustWallet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; amount: number; description: string }) => {
+    const amount = Number(data.amount);
+    if (!Number.isFinite(amount) || amount === 0) throw new Error("সঠিক পরিমাণ দিন (ঋণাত্মকও দেওয়া যাবে)");
+    const description = data.description.trim().slice(0, 200);
+    if (!description) throw new Error("কারণ লিখুন");
+    return { userId: data.userId, amount, description };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("wallet_balance")
+      .eq("id", data.userId)
+      .single();
+    const balance = Number(profile?.wallet_balance ?? 0);
+    const next = balance + data.amount;
+    if (next < 0) throw new Error("ব্যালেন্স ঋণাত্মক করা যাবে না");
+
+    await supabaseAdmin.from("profiles").update({ wallet_balance: next }).eq("id", data.userId);
+    await supabaseAdmin.from("wallet_transactions").insert({
+      user_id: data.userId,
+      amount: data.amount,
+      kind: "adjustment",
+      description: data.description,
+    });
+    await supabaseAdmin.from("notifications").insert({
+      user_id: data.userId,
+      title: "ওয়ালেট সমন্বয়",
+      body: `${data.amount > 0 ? "+" : ""}৳${data.amount} — ${data.description}`,
+      link: "/dashboard",
+    });
+    return { ok: true };
+  });
+
+export const setUserActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; isActive: boolean }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("profiles").update({ is_active: data.isActive }).eq("id", data.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setUserRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; makeAdmin: boolean }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    if (data.userId === context.userId && !data.makeAdmin) throw new Error("নিজের অ্যাডমিন অধিকার সরানো যাবে না");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.makeAdmin) {
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .upsert({ user_id: data.userId, role: "admin" }, { onConflict: "user_id,role" });
+      if (error) throw new Error(error.message);
+    } else {
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", data.userId)
+        .eq("role", "admin");
+      if (error) throw new Error(error.message);
+    }
+    return { ok: true };
+  });
+
+export const sendNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { title: string; body: string; userId?: string }) => {
+    const title = data.title.trim().slice(0, 120);
+    const body = data.body.trim().slice(0, 500);
+    if (!title) throw new Error("শিরোনাম লিখুন");
+    if (!body) throw new Error("বার্তা লিখুন");
+    return { title, body, userId: data.userId ?? "" };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let targets: string[] = [];
+    if (data.userId) {
+      targets = [data.userId];
+    } else {
+      const { data: profiles } = await supabaseAdmin.from("profiles").select("id");
+      targets = (profiles ?? []).map((p) => p.id);
+    }
+    if (targets.length === 0) return { ok: true, sent: 0 };
+    const { error } = await supabaseAdmin
+      .from("notifications")
+      .insert(targets.map((id) => ({ user_id: id, title: data.title, body: data.body, link: "" })));
+    if (error) throw new Error(error.message);
+    return { ok: true, sent: targets.length };
   });
