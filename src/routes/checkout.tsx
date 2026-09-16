@@ -1,11 +1,18 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useSuspenseQuery, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
-import { placeOrder } from "@/lib/account.functions";
-import { taka } from "@/lib/format";
+import { placeOrder, listAddresses, validateCoupon } from "@/lib/account.functions";
+import { getPublicCommissionSettings } from "@/lib/shop.functions";
+import { taka, deliveryCharge, getSetting } from "@/lib/format";
+
+const settingsQuery = queryOptions({
+  queryKey: ["commission-settings"],
+  queryFn: () => getPublicCommissionSettings(),
+});
 
 export const Route = createFileRoute("/checkout")({
   head: () => ({
@@ -16,21 +23,66 @@ export const Route = createFileRoute("/checkout")({
       { property: "og:description", content: "ক্যাশ অন ডেলিভারিতে অর্ডার সম্পন্ন করুন।" },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
   component: Checkout,
 });
 
 function Checkout() {
-  const { items, total, clear } = useCart();
+  const { items, total: subtotal, clear } = useCart();
   const { user, loading } = useSession();
+  const { data: settings } = useSuspenseQuery(settingsQuery);
   const submitOrder = useServerFn(placeOrder);
+  const fetchAddresses = useServerFn(listAddresses);
+  const checkCoupon = useServerFn(validateCoupon);
   const navigate = useNavigate();
+  const qc = useQueryClient();
+
+  const { data: addresses } = useQuery({
+    queryKey: ["addresses"],
+    queryFn: () => fetchAddresses(),
+    enabled: !!user,
+  });
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [note, setNote] = useState("");
+  const [insideDhaka, setInsideDhaka] = useState(true);
+  const [saveAddr, setSaveAddr] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const [couponErr, setCouponErr] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+
+  const delivery = deliveryCharge(settings, subtotal, insideDhaka);
+  const discount = coupon?.discount ?? 0;
+  const grandTotal = Math.max(0, subtotal + delivery - discount);
+  const freeMin = getSetting(settings, "free_delivery_min");
+
+  function useAddress(a: {
+    full_name: string;
+    phone: string;
+    address: string;
+    is_inside_dhaka: boolean;
+  }) {
+    setName(a.full_name);
+    setPhone(a.phone);
+    setAddress(a.address);
+    setInsideDhaka(a.is_inside_dhaka);
+  }
+
+  async function applyCoupon() {
+    setCouponErr("");
+    try {
+      const res = await checkCoupon({ data: { code: couponInput, subtotal } });
+      setCoupon({ code: res.code, discount: res.discount });
+    } catch (e) {
+      setCoupon(null);
+      setCouponErr(e instanceof Error ? e.message : "কুপন প্রয়োগ করা যায়নি");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,9 +90,20 @@ function Checkout() {
     setBusy(true);
     try {
       const res = await submitOrder({
-        data: { name, phone, address, items: items.map((i) => ({ id: i.id, quantity: i.quantity })) },
+        data: {
+          name,
+          phone,
+          address,
+          note,
+          insideDhaka,
+          saveAddress: saveAddr,
+          coupon: coupon?.code ?? "",
+          items: items.map((i) => ({ id: i.id, quantity: i.quantity })),
+        },
       });
       clear();
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["notifications"] });
       setDone(res.orderId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "অর্ডার করা যায়নি");
@@ -52,7 +115,7 @@ function Checkout() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-4xl px-5 py-8">
+      <main className="mx-auto max-w-5xl px-5 py-8">
         <h1 className="mb-5 -skew-x-3 font-display text-3xl uppercase text-foreground">
           চেকআউট <span className="text-brand">/</span>
         </h1>
@@ -63,9 +126,17 @@ function Checkout() {
             <p className="mt-2 text-sm text-muted-foreground">
               আমরা শীঘ্রই আপনাকে কল করব। পণ্য হাতে পেয়ে টাকা পরিশোধ করবেন।
             </p>
-            <Link to="/dashboard" className="mt-5 inline-block text-brand">
-              ড্যাশবোর্ডে অর্ডার দেখুন →
-            </Link>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <button
+                onClick={() => navigate({ to: "/orders/$id", params: { id: done } })}
+                className="clip-diag bg-brand px-5 py-2.5 font-display font-bold text-primary-foreground"
+              >
+                অর্ডার ট্র্যাক করুন
+              </button>
+              <Link to="/dashboard" className="border border-line px-5 py-2.5 font-display text-foreground">
+                ড্যাশবোর্ড
+              </Link>
+            </div>
           </div>
         ) : items.length === 0 ? (
           <div className="panel-card p-10 text-center text-muted-foreground">
@@ -88,6 +159,24 @@ function Checkout() {
         ) : (
           <div className="grid gap-5 md:grid-cols-5">
             <form onSubmit={submit} className="panel-card space-y-4 p-6 md:col-span-3">
+              {(addresses ?? []).length > 0 && (
+                <div>
+                  <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(addresses ?? []).map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => useAddress(a)}
+                        className="border border-line px-3 py-1.5 text-xs text-muted-foreground hover:border-brand hover:text-foreground"
+                      >
+                        {a.label} · {a.phone}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">নাম</label>
                 <input
@@ -119,6 +208,38 @@ function Checkout() {
                   className="w-full resize-none border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
+              <div>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                  ডেলিভারি এলাকা
+                </label>
+                <select
+                  value={insideDhaka ? "in" : "out"}
+                  onChange={(e) => setInsideDhaka(e.target.value === "in")}
+                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                >
+                  <option value="in">ঢাকার ভেতরে (৳{getSetting(settings, "delivery_charge_dhaka")})</option>
+                  <option value="out">ঢাকার বাইরে (৳{getSetting(settings, "delivery_charge_outside")})</option>
+                </select>
+                {freeMin > 0 && (
+                  <p className="mt-1 text-[11px] text-accent">৳{freeMin} বা বেশি অর্ডারে ডেলিভারি ফ্রি।</p>
+                )}
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                  নোট (ঐচ্ছিক)
+                </label>
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="ডেলিভারি সংক্রান্ত নির্দেশনা"
+                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} />
+                এই ঠিকানা সংরক্ষণ করুন
+              </label>
+
               {error && (
                 <p className="border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>
               )}
@@ -144,9 +265,50 @@ function Checkout() {
                   </div>
                 ))}
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
-                <span className="font-display uppercase text-muted-foreground">মোট</span>
-                <span className="font-display text-2xl text-brand">{taka(total)}</span>
+
+              <div className="mt-4 space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="কুপন কোড"
+                    className="flex-1 border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyCoupon}
+                    className="border border-line px-3 py-2 text-xs uppercase text-foreground hover:border-brand"
+                  >
+                    প্রয়োগ
+                  </button>
+                </div>
+                {couponErr && <p className="text-xs text-destructive">{couponErr}</p>}
+                {coupon && (
+                  <p className="text-xs text-accent">
+                    কুপন {coupon.code} প্রয়োগ হয়েছে — {taka(coupon.discount)} ছাড়
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">পণ্যমূল্য</span>
+                  <span className="text-foreground">{taka(subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">ডেলিভারি চার্জ</span>
+                  <span className="text-foreground">{delivery === 0 ? "ফ্রি" : taka(delivery)}</span>
+                </div>
+                {discount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">ছাড়</span>
+                    <span className="text-accent">- {taka(discount)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-line pt-2">
+                  <span className="font-display uppercase text-muted-foreground">সর্বমোট</span>
+                  <span className="font-display text-2xl text-brand">{taka(grandTotal)}</span>
+                </div>
               </div>
             </div>
           </div>
