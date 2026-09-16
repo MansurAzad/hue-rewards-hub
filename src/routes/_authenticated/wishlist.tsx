@@ -1,0 +1,104 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Header, Footer } from "@/components/Header";
+import { getWishlist, toggleWishlist } from "@/lib/account.functions";
+import { useCart } from "@/lib/cart";
+import { taka } from "@/lib/format";
+
+export const Route = createFileRoute("/_authenticated/wishlist")({
+  head: () => ({
+    meta: [
+      { title: "উইশলিস্ট — BoltBasket" },
+      { name: "description", content: "পছন্দের পণ্যগুলো সংরক্ষণ করে রাখুন এবং পরে অর্ডার করুন।" },
+      { property: "og:title", content: "উইশলিস্ট — BoltBasket" },
+      { property: "og:description", content: "পছন্দের পণ্য সংরক্ষণ করুন।" },
+    ],
+  }),
+  component: WishlistPage,
+});
+
+function WishlistPage() {
+  const fetchWishlist = useServerFn(getWishlist);
+  const toggle = useServerFn(toggleWishlist);
+  const qc = useQueryClient();
+  const { add } = useCart();
+  const { data, isLoading } = useQuery({ queryKey: ["wishlist"], queryFn: () => fetchWishlist() });
+
+  return (
+    <div className="min-h-screen bg-ink">
+      <Header />
+      <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
+        <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+          উইশলিস্ট <span className="text-brand">/</span>
+        </h1>
+
+        {isLoading ? (
+          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        ) : (data ?? []).length === 0 ? (
+          <div className="panel-card p-10 text-center text-muted-foreground">
+            উইশলিস্ট খালি।{" "}
+            <Link to="/" className="text-brand">
+              পণ্য দেখুন
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            {(data ?? []).map((row) => {
+              const p = row.product as {
+                id: string;
+                name: string;
+                price: number;
+                compare_at_price: number | null;
+                image_url: string;
+                category: string;
+                stock: number;
+              } | null;
+              if (!p) return null;
+              return (
+                <div key={row.id} className="panel-card">
+                  <Link to="/product/$id" params={{ id: p.id }}>
+                    <img
+                      src={p.image_url || "/images/p1.jpg"}
+                      alt={p.name}
+                      loading="lazy"
+                      className="aspect-square w-full object-cover"
+                    />
+                  </Link>
+                  <div className="p-4">
+                    <Link to="/product/$id" params={{ id: p.id }} className="font-display text-foreground">
+                      {p.name}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">{p.category}</p>
+                    <p className="mt-1 font-display text-xl text-brand">{taka(p.price)}</p>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        disabled={p.stock === 0}
+                        onClick={() =>
+                          add({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })
+                        }
+                        className="clip-diag flex-1 bg-brand py-2 font-display text-xs font-bold text-primary-foreground disabled:opacity-50"
+                      >
+                        {p.stock === 0 ? "স্টক নেই" : "কার্টে"}
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await toggle({ data: { productId: p.id } });
+                          await qc.invalidateQueries({ queryKey: ["wishlist"] });
+                        }}
+                        className="border border-line px-3 text-xs text-muted-foreground hover:text-destructive"
+                      >
+                        মুছুন
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}

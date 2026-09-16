@@ -1,0 +1,85 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Header, Footer } from "@/components/Header";
+import { getNotifications, markNotificationsRead } from "@/lib/account.functions";
+import { dateTimeBn } from "@/lib/format";
+
+export const Route = createFileRoute("/_authenticated/notifications")({
+  head: () => ({
+    meta: [
+      { title: "নোটিফিকেশন — BoltBasket" },
+      { name: "description", content: "অর্ডার, ওয়ালেট ও উত্তোলন সংক্রান্ত সব আপডেট এক জায়গায় দেখুন।" },
+      { property: "og:title", content: "নোটিফিকেশন — BoltBasket" },
+      { property: "og:description", content: "অর্ডার ও ওয়ালেটের সব আপডেট দেখুন।" },
+    ],
+  }),
+  component: NotificationsPage,
+});
+
+function NotificationsPage() {
+  const fetchAll = useServerFn(getNotifications);
+  const markRead = useServerFn(markNotificationsRead);
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["notifications"], queryFn: () => fetchAll() });
+
+  const unread = (data ?? []).filter((n) => !n.read_at).length;
+
+  return (
+    <div className="min-h-screen bg-ink">
+      <Header />
+      <main className="mx-auto max-w-3xl space-y-5 px-5 py-8">
+        <div className="flex items-center justify-between">
+          <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+            নোটিফিকেশন <span className="text-brand">/</span>
+          </h1>
+          {unread > 0 && (
+            <button
+              onClick={async () => {
+                await markRead({ data: {} });
+                await qc.invalidateQueries({ queryKey: ["notifications"] });
+              }}
+              className="border border-line px-3 py-1.5 font-display text-xs uppercase text-muted-foreground hover:text-foreground"
+            >
+              সব পড়া হয়েছে ({unread})
+            </button>
+          )}
+        </div>
+
+        {isLoading ? (
+          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        ) : (data ?? []).length === 0 ? (
+          <div className="panel-card p-10 text-center text-muted-foreground">কোনো নোটিফিকেশন নেই।</div>
+        ) : (
+          <div className="panel-card divide-y divide-line">
+            {(data ?? []).map((n) => (
+              <div key={n.id} className={`p-4 ${n.read_at ? "" : "bg-brand/5"}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-display text-foreground">{n.title}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+                  </div>
+                  <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                    {dateTimeBn(n.created_at)}
+                  </span>
+                </div>
+                {!n.read_at && (
+                  <button
+                    onClick={async () => {
+                      await markRead({ data: { id: n.id } });
+                      await qc.invalidateQueries({ queryKey: ["notifications"] });
+                    }}
+                    className="mt-2 text-xs text-brand"
+                  >
+                    পড়া হয়েছে
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}
