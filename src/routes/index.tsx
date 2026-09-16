@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { listProducts, getPublicCommissionSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
@@ -29,17 +30,56 @@ export const Route = createFileRoute("/")({
         property: "og:description",
         content: "অর্ডার করুন, ডেলিভারিতে টাকা দিন এবং রেফারেল থেকে আয় করুন।",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(productsQuery), context.queryClient.ensureQueryData(settingsQuery)]),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(productsQuery),
+      context.queryClient.ensureQueryData(settingsQuery),
+    ]),
   component: Index,
 });
+
+type Sort = "new" | "price-asc" | "price-desc" | "rating";
 
 function Index() {
   const { data: products } = useSuspenseQuery(productsQuery);
   const { data: settings } = useSuspenseQuery(settingsQuery);
   const { add } = useCart();
   const levelRewards = settingsToLevelRewards(settings);
+
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState<Sort>("new");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(false);
+
+  const categories = useMemo(
+    () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort(),
+    [products],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const cap = Number(maxPrice);
+    let list = products.filter((p) => {
+      if (q && !`${p.name} ${p.description} ${p.category}`.toLowerCase().includes(q)) return false;
+      if (category !== "all" && p.category !== category) return false;
+      if (Number.isFinite(cap) && cap > 0 && Number(p.price) > cap) return false;
+      if (inStockOnly && p.stock === 0) return false;
+      return true;
+    });
+    list = [...list];
+    if (sort === "price-asc") list.sort((a, b) => Number(a.price) - Number(b.price));
+    if (sort === "price-desc") list.sort((a, b) => Number(b.price) - Number(a.price));
+    if (sort === "rating") list.sort((a, b) => b.rating - a.rating);
+    return list;
+  }, [products, search, category, maxPrice, inStockOnly, sort]);
+
+  const featured = products.filter((p) => p.is_featured).slice(0, 4);
+  const freeMin = getSetting(settings, "free_delivery_min");
 
   return (
     <div className="min-h-screen bg-ink">
@@ -56,8 +96,10 @@ function Index() {
               <span className="text-brand">পেয়ে টাকা</span>
             </h1>
             <p className="mt-4 max-w-sm text-muted-foreground">
-              কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা। প্রতিটি ডেলিভারিতে ওয়ালেটে ৳১০০ ক্যাশব্যাক আর ৮ লেভেল রেফারেল
+              কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা। প্রতিটি ডেলিভারিতে ওয়ালেটে ৳
+              {getSetting(settings, "self_cashback")} ক্যাশব্যাক আর {getSetting(settings, "max_levels")} লেভেল রেফারেল
               বোনাস।
+              {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
             </p>
             <div className="mt-6 flex gap-3">
               <a
@@ -76,55 +118,89 @@ function Index() {
           </div>
         </section>
 
-        <section id="products">
-          <div className="mb-5 flex items-end justify-between">
+        {featured.length > 0 && (
+          <section>
+            <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">
+              ফিচার্ড <span className="text-brand">/</span>
+            </h2>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              {featured.map((p) => (
+                <ProductCard key={p.id} p={p} onAdd={add} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section id="products" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
-              ট্রেন্ডিং <span className="text-brand">/</span>
+              সব পণ্য <span className="text-brand">/</span>
             </h2>
             <span className="font-display text-sm uppercase tracking-wide text-muted-foreground">
-              {products.length} টি পণ্য
+              {filtered.length} / {products.length} টি পণ্য
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            {products.map((p) => (
-              <div key={p.id} className="panel-card group transition hover:border-brand/60">
-                <Link to="/product/$id" params={{ id: p.id }}>
-                  <img
-                    src={p.image_url || "/images/p1.jpg"}
-                    alt={p.name}
-                    loading="lazy"
-                    width={1024}
-                    height={1024}
-                    className="aspect-square w-full object-cover"
-                  />
-                </Link>
-                <div className="p-4">
-                  <Link
-                    to="/product/$id"
-                    params={{ id: p.id }}
-                    className="font-display text-lg leading-tight text-foreground"
-                  >
-                    {p.name}
-                  </Link>
-                  <p className="mb-2 text-xs text-muted-foreground">{p.category}</p>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-xl text-brand">{taka(p.price)}</span>
-                    {p.compare_at_price ? (
-                      <span className="text-xs text-muted-foreground line-through">{taka(p.compare_at_price)}</span>
-                    ) : null}
-                  </div>
-                  <button
-                    onClick={() =>
-                      add({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })
-                    }
-                    className="clip-diag mt-3 w-full bg-brand py-2 font-display text-sm font-bold text-primary-foreground"
-                  >
-                    কার্টে যোগ করুন
-                  </button>
-                </div>
-              </div>
-            ))}
+
+          <div className="panel-card grid gap-3 p-4 md:grid-cols-4">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="পণ্য খুঁজুন..."
+              className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand md:col-span-2"
+            />
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+            >
+              <option value="new">নতুন আগে</option>
+              <option value="price-asc">দাম: কম থেকে বেশি</option>
+              <option value="price-desc">দাম: বেশি থেকে কম</option>
+              <option value="rating">রেটিং</option>
+            </select>
+            <input
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              type="number"
+              placeholder="সর্বোচ্চ দাম"
+              className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+            />
+            <div className="flex flex-wrap items-center gap-2 md:col-span-4">
+              <button
+                onClick={() => setCategory("all")}
+                className={`border px-3 py-1.5 text-xs font-display uppercase ${
+                  category === "all" ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
+                }`}
+              >
+                সব
+              </button>
+              {categories.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setCategory(c)}
+                  className={`border px-3 py-1.5 text-xs font-display uppercase ${
+                    category === c ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+              <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} />
+                শুধু স্টকে আছে
+              </label>
+            </div>
           </div>
+
+          {filtered.length === 0 ? (
+            <div className="panel-card p-10 text-center text-muted-foreground">এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              {filtered.map((p) => (
+                <ProductCard key={p.id} p={p} onAdd={add} />
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="panel-card p-6">
@@ -146,9 +222,82 @@ function Index() {
               </div>
             ))}
           </div>
+          <p className="mt-4 text-xs text-muted-foreground">
+            সর্বনিম্ন উত্তোলন ৳{getSetting(settings, "withdrawal_min")} · ডেলিভারি চার্জ: ঢাকায় ৳
+            {getSetting(settings, "delivery_charge_dhaka")}, ঢাকার বাইরে ৳
+            {getSetting(settings, "delivery_charge_outside")}
+          </p>
         </section>
       </main>
       <Footer />
+    </div>
+  );
+}
+
+export function Stars({ rating }: { rating: number }) {
+  const full = Math.round(rating);
+  return (
+    <span className="text-xs text-accent" aria-label={`রেটিং ${rating}`}>
+      {"★".repeat(full)}
+      <span className="text-muted-foreground">{"★".repeat(5 - full)}</span>
+    </span>
+  );
+}
+
+function ProductCard({
+  p,
+  onAdd,
+}: {
+  p: Awaited<ReturnType<typeof listProducts>>[number];
+  onAdd: (item: { id: string; name: string; price: number; image_url: string }) => void;
+}) {
+  return (
+    <div className="panel-card group transition hover:border-brand/60">
+      <Link to="/product/$id" params={{ id: p.id }} className="relative block">
+        <img
+          src={p.image_url || "/images/p1.jpg"}
+          alt={p.name}
+          loading="lazy"
+          width={1024}
+          height={1024}
+          className="aspect-square w-full object-cover"
+        />
+        {p.stock === 0 && (
+          <span className="absolute left-2 top-2 bg-destructive px-2 py-1 text-[10px] font-bold text-foreground">
+            স্টক নেই
+          </span>
+        )}
+        {p.stock > 0 && p.stock <= 5 && (
+          <span className="absolute left-2 top-2 bg-accent px-2 py-1 text-[10px] font-bold text-accent-foreground">
+            মাত্র {p.stock} টি
+          </span>
+        )}
+      </Link>
+      <div className="p-4">
+        <Link to="/product/$id" params={{ id: p.id }} className="font-display text-lg leading-tight text-foreground">
+          {p.name}
+        </Link>
+        <p className="mb-1 text-xs text-muted-foreground">{p.category}</p>
+        {p.review_count > 0 && (
+          <p className="mb-1">
+            <Stars rating={p.rating} />{" "}
+            <span className="text-[10px] text-muted-foreground">({p.review_count})</span>
+          </p>
+        )}
+        <div className="flex items-center gap-2">
+          <span className="font-display text-xl text-brand">{taka(p.price)}</span>
+          {p.compare_at_price ? (
+            <span className="text-xs text-muted-foreground line-through">{taka(p.compare_at_price)}</span>
+          ) : null}
+        </div>
+        <button
+          disabled={p.stock === 0}
+          onClick={() => onAdd({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
+          className="clip-diag mt-3 w-full bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50"
+        >
+          {p.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
+        </button>
+      </div>
     </div>
   );
 }
