@@ -1,0 +1,351 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Header, Footer } from "@/components/Header";
+import {
+  getDashboard,
+  updateProfile,
+  listAddresses,
+  saveAddress,
+  deleteAddress,
+} from "@/lib/account.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { taka } from "@/lib/format";
+
+export const Route = createFileRoute("/_authenticated/profile")({
+  head: () => ({
+    meta: [
+      { title: "আমার প্রোফাইল — BoltBasket" },
+      { name: "description", content: "নাম, মোবাইল, ছবি ও ডেলিভারি ঠিকানা হালনাগাদ করুন এবং পাসওয়ার্ড বদলান।" },
+      { property: "og:title", content: "আমার প্রোফাইল — BoltBasket" },
+      { property: "og:description", content: "প্রোফাইল ও ঠিকানা ব্যবস্থাপনা।" },
+    ],
+  }),
+  component: ProfilePage,
+});
+
+type AddressDraft = {
+  id?: string;
+  label: string;
+  full_name: string;
+  phone: string;
+  address: string;
+  city: string;
+  is_inside_dhaka: boolean;
+  is_default: boolean;
+};
+
+const EMPTY_ADDRESS: AddressDraft = {
+  label: "বাসা",
+  full_name: "",
+  phone: "",
+  address: "",
+  city: "",
+  is_inside_dhaka: true,
+  is_default: false,
+};
+
+function ProfilePage() {
+  const fetchDashboard = useServerFn(getDashboard);
+  const fetchAddresses = useServerFn(listAddresses);
+  const saveProfileFn = useServerFn(updateProfile);
+  const saveAddressFn = useServerFn(saveAddress);
+  const deleteAddressFn = useServerFn(deleteAddress);
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
+  const { data: addresses } = useQuery({ queryKey: ["addresses"], queryFn: () => fetchAddresses() });
+
+  const [form, setForm] = useState<{ full_name: string; phone: string; avatar_url: string } | null>(null);
+  const [pMsg, setPMsg] = useState("");
+  const [pErr, setPErr] = useState("");
+
+  const [draft, setDraft] = useState<AddressDraft | null>(null);
+  const [aErr, setAErr] = useState("");
+
+  const [pw, setPw] = useState({ current: "", next: "" });
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwErr, setPwErr] = useState("");
+
+  const profile = data?.profile;
+  const current =
+    form ?? {
+      full_name: profile?.full_name ?? "",
+      phone: profile?.phone ?? "",
+      avatar_url: profile?.avatar_url ?? "",
+    };
+
+  async function submitProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setPMsg("");
+    setPErr("");
+    try {
+      await saveProfileFn({ data: current });
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+      setPMsg("প্রোফাইল সংরক্ষণ হয়েছে।");
+    } catch (e2) {
+      setPErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+    }
+  }
+
+  async function submitAddress(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    setAErr("");
+    try {
+      await saveAddressFn({ data: draft });
+      setDraft(null);
+      await qc.invalidateQueries({ queryKey: ["addresses"] });
+    } catch (e2) {
+      setAErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+    }
+  }
+
+  async function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwMsg("");
+    setPwErr("");
+    if (pw.next.length < 6) {
+      setPwErr("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
+      return;
+    }
+    const { error } = await supabase.auth.updateUser({ password: pw.next, ...({ current_password: pw.current } as object) });
+    if (error) setPwErr(error.message);
+    else {
+      setPwMsg("পাসওয়ার্ড পরিবর্তন হয়েছে।");
+      setPw({ current: "", next: "" });
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-ink">
+      <Header />
+      <main className="mx-auto max-w-5xl space-y-5 px-5 py-8">
+        <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+          আমার প্রোফাইল <span className="text-brand">/</span>
+        </h1>
+
+        {isLoading ? (
+          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        ) : (
+          <>
+            <section className="panel-card p-6">
+              <div className="flex flex-wrap items-center gap-4">
+                <img
+                  src={current.avatar_url || "/images/p1.jpg"}
+                  alt="প্রোফাইল ছবি"
+                  className="size-16 border border-line object-cover"
+                />
+                <div>
+                  <p className="font-display text-xl text-foreground">{profile?.full_name || "নামহীন"}</p>
+                  <p className="text-sm text-muted-foreground">{profile?.email}</p>
+                  <p className="text-xs text-muted-foreground">
+                    রেফারেল কোড: <span className="text-brand">{profile?.referral_code}</span> · ওয়ালেট:{" "}
+                    <span className="text-accent">{taka(profile?.wallet_balance)}</span>
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={submitProfile} className="mt-5 grid gap-4 md:grid-cols-2">
+                <Field label="নাম" value={current.full_name} onChange={(v) => setForm({ ...current, full_name: v })} />
+                <Field
+                  label="মোবাইল নম্বর"
+                  value={current.phone}
+                  onChange={(v) => setForm({ ...current, phone: v })}
+                  placeholder="01XXXXXXXXX"
+                />
+                <div className="md:col-span-2">
+                  <Field
+                    label="প্রোফাইল ছবির লিংক"
+                    value={current.avatar_url}
+                    onChange={(v) => setForm({ ...current, avatar_url: v })}
+                    placeholder="https://..."
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  {pErr && <p className="text-sm text-destructive">{pErr}</p>}
+                  {pMsg && <p className="text-sm text-accent">{pMsg}</p>}
+                  <button className="clip-diag mt-2 bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground">
+                    সংরক্ষণ করুন
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="panel-card p-6">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-display uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
+                <button
+                  onClick={() =>
+                    setDraft({
+                      ...EMPTY_ADDRESS,
+                      full_name: profile?.full_name ?? "",
+                      phone: profile?.phone ?? "",
+                    })
+                  }
+                  className="border border-line px-3 py-1.5 text-xs text-foreground hover:border-brand"
+                >
+                  + নতুন ঠিকানা
+                </button>
+              </div>
+
+              {draft && (
+                <form onSubmit={submitAddress} className="mb-5 grid gap-3 border-b border-line pb-5 md:grid-cols-2">
+                  <Field label="লেবেল" value={draft.label} onChange={(v) => setDraft({ ...draft, label: v })} />
+                  <Field label="নাম" value={draft.full_name} onChange={(v) => setDraft({ ...draft, full_name: v })} />
+                  <Field label="মোবাইল" value={draft.phone} onChange={(v) => setDraft({ ...draft, phone: v })} />
+                  <Field label="শহর/এলাকা" value={draft.city} onChange={(v) => setDraft({ ...draft, city: v })} />
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                      সম্পূর্ণ ঠিকানা
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={draft.address}
+                      onChange={(e) => setDraft({ ...draft, address: e.target.value })}
+                      className="w-full resize-none border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={draft.is_inside_dhaka}
+                      onChange={(e) => setDraft({ ...draft, is_inside_dhaka: e.target.checked })}
+                    />
+                    ঢাকার ভেতরে
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={draft.is_default}
+                      onChange={(e) => setDraft({ ...draft, is_default: e.target.checked })}
+                    />
+                    ডিফল্ট ঠিকানা
+                  </label>
+                  {aErr && <p className="text-sm text-destructive md:col-span-2">{aErr}</p>}
+                  <div className="flex gap-2 md:col-span-2">
+                    <button className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground">
+                      সংরক্ষণ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft(null)}
+                      className="border border-line px-4 py-2 text-sm text-foreground"
+                    >
+                      বাতিল
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {(addresses ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">কোনো ঠিকানা সংরক্ষিত নেই।</p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {(addresses ?? []).map((a) => (
+                    <div key={a.id} className="border border-line bg-ink p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="font-display text-foreground">
+                          {a.label} {a.is_default && <span className="text-xs text-accent">· ডিফল্ট</span>}
+                        </p>
+                        <div className="flex gap-2 text-xs">
+                          <button
+                            onClick={() =>
+                              setDraft({
+                                id: a.id,
+                                label: a.label,
+                                full_name: a.full_name,
+                                phone: a.phone,
+                                address: a.address,
+                                city: a.city,
+                                is_inside_dhaka: a.is_inside_dhaka,
+                                is_default: a.is_default,
+                              })
+                            }
+                            className="text-brand"
+                          >
+                            এডিট
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await deleteAddressFn({ data: { id: a.id } });
+                              await qc.invalidateQueries({ queryKey: ["addresses"] });
+                            }}
+                            className="text-destructive"
+                          >
+                            মুছুন
+                          </button>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {a.full_name} · {a.phone}
+                      </p>
+                      <p className="text-sm text-muted-foreground">{a.address}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {a.is_inside_dhaka ? "ঢাকার ভেতরে" : "ঢাকার বাইরে"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="panel-card p-6">
+              <p className="font-display uppercase tracking-wide text-muted-foreground">পাসওয়ার্ড পরিবর্তন</p>
+              <form onSubmit={submitPassword} className="mt-3 grid gap-3 md:grid-cols-2">
+                <Field
+                  label="বর্তমান পাসওয়ার্ড"
+                  type="password"
+                  value={pw.current}
+                  onChange={(v) => setPw({ ...pw, current: v })}
+                />
+                <Field
+                  label="নতুন পাসওয়ার্ড"
+                  type="password"
+                  value={pw.next}
+                  onChange={(v) => setPw({ ...pw, next: v })}
+                />
+                <div className="md:col-span-2">
+                  {pwErr && <p className="text-sm text-destructive">{pwErr}</p>}
+                  {pwMsg && <p className="text-sm text-accent">{pwMsg}</p>}
+                  <button className="mt-2 border border-line px-6 py-2.5 font-display text-foreground hover:border-brand">
+                    পাসওয়ার্ড বদলান
+                  </button>
+                </div>
+              </form>
+            </section>
+          </>
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  type?: string;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{label}</label>
+      <input
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+      />
+    </div>
+  );
+}
