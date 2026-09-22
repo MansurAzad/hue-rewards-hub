@@ -61,7 +61,7 @@ function Checkout() {
   const grandTotal = Math.max(0, subtotal + delivery - discount);
   const freeMin = getSetting(settings, "free_delivery_min");
 
-  function useAddress(a: {
+  function applyAddress(a: {
     full_name: string;
     phone: string;
     address: string;
@@ -167,7 +167,7 @@ function Checkout() {
                       <button
                         key={a.id}
                         type="button"
-                        onClick={() => useAddress(a)}
+                        onClick={() => applyAddress(a)}
                         className="border border-line px-3 py-1.5 text-xs text-muted-foreground hover:border-brand hover:text-foreground"
                       >
                         {a.label} · {a.phone}
