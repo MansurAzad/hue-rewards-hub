@@ -4,7 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { getDashboard, requestWithdrawal } from "@/lib/account.functions";
-import { taka, settingsToLevelRewards, getSetting } from "@/lib/format";
+import {
+  taka,
+  dateBn,
+  settingsToLevelRewards,
+  getSetting,
+  ORDER_STATUS_BN,
+  statusTone,
+  downloadCsv,
+} from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -17,15 +25,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   }),
   component: Dashboard,
 });
-
-const STATUS_BN: Record<string, string> = {
-  pending: "পেন্ডিং",
-  shipped: "পাঠানো হয়েছে",
-  delivered: "ডেলিভারি হয়েছে",
-  cancelled: "বাতিল",
-  approved: "অনুমোদিত",
-  rejected: "বাতিল",
-};
 
 function Dashboard() {
   const fetchDashboard = useServerFn(getDashboard);
@@ -58,20 +57,33 @@ function Dashboard() {
     typeof window !== "undefined" && data?.profile
       ? `${window.location.origin}/auth?ref=${data.profile.referral_code}`
       : "";
+  const minWithdrawal = data ? getSetting(data.settings, "withdrawal_min") : 100;
+  const maxLevels = data ? getSetting(data.settings, "max_levels") : 8;
 
   return (
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
             আমার ড্যাশবোর্ড <span className="text-brand">/</span>
           </h1>
-          {data?.isAdmin && (
-            <Link to="/admin" className="font-display text-xs uppercase tracking-wide text-accent">
-              অ্যাডমিন প্যানেল →
+          <div className="flex items-center gap-3 text-xs font-display uppercase tracking-wide">
+            <Link to="/wishlist" className="text-muted-foreground hover:text-foreground">
+              উইশলিস্ট {data?.wishlistCount ? `(${data.wishlistCount})` : ""}
             </Link>
-          )}
+            <Link to="/notifications" className="text-muted-foreground hover:text-foreground">
+              নোটিফিকেশন {data?.unreadNotifications ? `(${data.unreadNotifications})` : ""}
+            </Link>
+            <Link to="/profile" className="text-muted-foreground hover:text-foreground">
+              প্রোফাইল
+            </Link>
+            {data?.isAdmin && (
+              <Link to="/admin" className="text-accent">
+                অ্যাডমিন প্যানেল →
+              </Link>
+            )}
+          </div>
         </div>
 
         {isLoading || !data ? (
@@ -85,12 +97,20 @@ function Dashboard() {
                 value={data.profile?.is_active ? "অ্যাক্টিভ" : "ইনঅ্যাক্টিভ"}
                 hint={data.profile?.is_active ? "রেফারেল বোনাস চালু" : "প্রথম পণ্য ডেলিভারির পর অ্যাক্টিভ হবে"}
               />
-              <Stat label="মোট অর্ডার" value={String(data.orders.length)} />
+              <Stat label="মোট অর্ডার" value={String(data.orders.length)} hint={`চলমান: ${data.stats.openOrders}`} />
               <Stat
                 label="টিম মেম্বার"
                 value={String(data.levels.reduce((s, l) => s + l.members, 0))}
-                hint={`${getSetting(data.settings, "max_levels")} লেভেল পর্যন্ত বোনাস`}
+                hint={`${maxLevels} লেভেল পর্যন্ত বোনাস`}
               />
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-5">
+              <Stat label="মোট খরচ" value={taka(data.stats.spent)} />
+              <Stat label="রেফারেল আয়" value={taka(data.stats.referralEarned)} accent />
+              <Stat label="ক্যাশব্যাক" value={taka(data.stats.cashback)} accent />
+              <Stat label="উত্তোলিত" value={taka(data.stats.withdrawn)} />
+              <Stat label="পেন্ডিং উত্তোলন" value={taka(data.stats.pendingWithdrawal)} />
             </div>
 
             <section className="panel-card p-6">
@@ -114,10 +134,11 @@ function Dashboard() {
             <section className="panel-card p-6">
               <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-                {data.levels.slice(0, getSetting(data.settings, "max_levels")).map((l) => (
+                {data.levels.slice(0, maxLevels).map((l) => (
                   <div key={l.level} className="border border-line bg-ink p-3">
                     <p className="font-display text-xs uppercase text-muted-foreground">লেভেল {l.level}</p>
                     <p className="font-display text-xl text-foreground">{l.members} জন</p>
+                    <p className="text-[10px] text-muted-foreground">অ্যাক্টিভ: {l.active}</p>
                     <p className="text-xs text-accent">{taka(l.earned)} আয়</p>
                     <p className="text-[10px] text-muted-foreground">
                       {settingsToLevelRewards(data.settings).find((r) => r.level === l.level)?.label}
@@ -141,38 +162,93 @@ function Dashboard() {
 
             <div className="grid gap-5 lg:grid-cols-5">
               <section className="panel-card p-6 lg:col-span-3">
-                <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">আমার অর্ডার</p>
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="font-display uppercase tracking-wide text-muted-foreground">আমার অর্ডার</p>
+                  {data.orders.length > 0 && (
+                    <button
+                      onClick={() =>
+                        downloadCsv(
+                          "my-orders.csv",
+                          data.orders.map((o) => ({
+                            তারিখ: dateBn(o.created_at),
+                            পণ্যমূল্য: o.subtotal,
+                            ডেলিভারি: o.delivery_charge,
+                            ছাড়: o.discount,
+                            মোট: o.total,
+                            স্ট্যাটাস: ORDER_STATUS_BN[o.status] ?? o.status,
+                          })),
+                        )
+                      }
+                      className="border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground"
+                    >
+                      CSV
+                    </button>
+                  )}
+                </div>
                 {data.orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো অর্ডার নেই।</p>
                 ) : (
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-line text-left font-display text-[11px] uppercase text-muted-foreground">
-                        <th className="py-2">তারিখ</th>
-                        <th className="py-2">মোট</th>
-                        <th className="py-2">স্ট্যাটাস</th>
-                      </tr>
-                    </thead>
-                    <tbody className="text-muted-foreground">
-                      {data.orders.map((o) => (
-                        <tr key={o.id} className="border-b border-line/50">
-                          <td className="py-2">{new Date(o.created_at).toLocaleDateString("bn-BD")}</td>
-                          <td className="py-2 font-display text-foreground">{taka(o.total)}</td>
-                          <td className="py-2">{STATUS_BN[o.status] ?? o.status}</td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-line text-left font-display text-[11px] uppercase text-muted-foreground">
+                          <th className="py-2">তারিখ</th>
+                          <th className="py-2">মোট</th>
+                          <th className="py-2">স্ট্যাটাস</th>
+                          <th className="py-2"></th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="text-muted-foreground">
+                        {data.orders.map((o) => (
+                          <tr key={o.id} className="border-b border-line/50">
+                            <td className="py-2">{dateBn(o.created_at)}</td>
+                            <td className="py-2 font-display text-foreground">{taka(o.total)}</td>
+                            <td className={`py-2 ${statusTone(o.status)}`}>
+                              {ORDER_STATUS_BN[o.status] ?? o.status}
+                            </td>
+                            <td className="py-2 text-right">
+                              <Link to="/orders/$id" params={{ id: o.id }} className="text-xs text-brand">
+                                বিস্তারিত →
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
 
-                <p className="mb-3 mt-6 font-display uppercase tracking-wide text-muted-foreground">ওয়ালেট হিস্ট্রি</p>
+                <div className="mb-3 mt-6 flex items-center justify-between">
+                  <p className="font-display uppercase tracking-wide text-muted-foreground">ওয়ালেট হিস্ট্রি</p>
+                  {data.transactions.length > 0 && (
+                    <button
+                      onClick={() =>
+                        downloadCsv(
+                          "wallet-history.csv",
+                          data.transactions.map((t) => ({
+                            তারিখ: dateBn(t.created_at),
+                            বিবরণ: t.description,
+                            লেভেল: t.level ?? "",
+                            পরিমাণ: t.amount,
+                          })),
+                        )
+                      }
+                      className="border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground"
+                    >
+                      CSV
+                    </button>
+                  )}
+                </div>
                 {data.transactions.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো লেনদেন নেই।</p>
                 ) : (
                   <div className="space-y-1 text-sm">
                     {data.transactions.map((t) => (
                       <div key={t.id} className="flex justify-between border-b border-line/40 py-1.5">
-                        <span className="text-muted-foreground">{t.description}</span>
+                        <span className="text-muted-foreground">
+                          {t.description}
+                          <span className="ml-2 text-[10px] text-muted-foreground/70">{dateBn(t.created_at)}</span>
+                        </span>
                         <span className={Number(t.amount) < 0 ? "text-destructive" : "text-accent"}>
                           {taka(t.amount)}
                         </span>
@@ -184,11 +260,15 @@ function Dashboard() {
 
               <section className="panel-card h-fit p-6 lg:col-span-2">
                 <p className="font-display uppercase tracking-wide text-muted-foreground">টাকা উত্তোলন</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  সর্বনিম্ন {taka(minWithdrawal)} · উত্তোলনযোগ্য{" "}
+                  {taka(Number(data.profile?.wallet_balance ?? 0) - data.stats.pendingWithdrawal)}
+                </p>
                 <form onSubmit={submitWithdraw} className="mt-3 space-y-3">
                   <input
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="পরিমাণ (সর্বনিম্ন ১০০)"
+                    placeholder={`পরিমাণ (সর্বনিম্ন ${minWithdrawal})`}
                     className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
                   <select
@@ -217,8 +297,12 @@ function Dashboard() {
                   <div className="mt-4 space-y-1 text-sm">
                     {data.withdrawals.map((w) => (
                       <div key={w.id} className="flex justify-between border-b border-line/40 py-1.5">
-                        <span className="text-muted-foreground">{taka(w.amount)}</span>
-                        <span className="text-foreground">{STATUS_BN[w.status] ?? w.status}</span>
+                        <span className="text-muted-foreground">
+                          {taka(w.amount)} · {w.method}
+                        </span>
+                        <span className={statusTone(w.status)}>
+                          {ORDER_STATUS_BN[w.status] ?? w.status}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -237,7 +321,7 @@ function Stat({ label, value, hint, accent }: { label: string; value: string; hi
   return (
     <div className="panel-card p-4">
       <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 font-display text-3xl ${accent ? "text-accent" : "text-foreground"}`}>{value}</p>
+      <p className={`mt-1 font-display text-2xl ${accent ? "text-accent" : "text-foreground"}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
