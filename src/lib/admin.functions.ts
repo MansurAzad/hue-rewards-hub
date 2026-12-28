@@ -9,9 +9,43 @@ async function assertAdmin(supabase: SupabaseClient<Database>, userId: string) {
   if (!data) throw new Error("Forbidden");
 }
 
+// Optimistic-lock stock change: only succeeds if stock is still the value we
+// read, so concurrent orders/cancels cannot oversell or double-restore.
+async function changeStock(
+  supabaseAdmin: SupabaseClient<Database>,
+  productId: string,
+  delta: number,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: p } = await supabaseAdmin.from("products").select("stock").eq("id", productId).maybeSingle();
+    if (!p) return false;
+    const next = p.stock + delta;
+    if (next < 0) return false;
+    const { data: updated } = await supabaseAdmin
+      .from("products")
+      .update({ stock: next })
+      .eq("id", productId)
+      .eq("stock", p.stock)
+      .select("id");
+    if (updated && updated.length > 0) return true;
+  }
+  return false;
+}
+
+// Legal order status moves. Cancelled is terminal; delivered can only be
+// cancelled (return), which reverses commissions and restores stock.
+const STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending: ["confirmed", "shipped", "delivered", "cancelled"],
+  confirmed: ["shipped", "delivered", "cancelled"],
+  shipped: ["delivered", "cancelled"],
+  delivered: ["cancelled"],
+  cancelled: [],
+};
+
 const SETTING_KEYS = [
   "self_cashback",
   "level1_percent",
+  "level1_fixed",
   "level2_fixed",
   "level3_fixed",
   "level4_fixed",
@@ -20,6 +54,7 @@ const SETTING_KEYS = [
   "level7_fixed",
   "level8_fixed",
   "max_levels",
+  "commission_every_order",
   "withdrawal_min",
   "delivery_charge_dhaka",
   "delivery_charge_outside",
@@ -54,8 +89,8 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
     }
     if (out["level1_percent"] !== undefined && out["level1_percent"] > 100)
       throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
-    if (out["max_levels"] !== undefined && (out["max_levels"] < 1 || out["max_levels"] > 10))
-      throw new Error("সর্বোচ্চ ১০ লেভেল পর্যন্ত সমর্থিত");
+    if (out["max_levels"] !== undefined && (out["max_levels"] < 1 || out["max_levels"] > 8))
+      throw new Error("সর্বোচ্চ ৮ লেভেল পর্যন্ত সমর্থিত");
     return out;
   })
   .handler(async ({ data, context }) => {
@@ -204,28 +239,53 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       .eq("id", data.orderId)
       .maybeSingle();
     if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
-    if (order.status === data.status) return { ok: true };
+    if (order.status === data.status) {
+      // Retry path: re-running "delivered" re-attempts commission payout
+      // (the DB function is idempotent and delivered-only).
+      if (data.status === "delivered") {
+        const { error: rpcErr } = await supabaseAdmin.rpc("distribute_commissions", { _order_id: data.orderId });
+        if (rpcErr) throw new Error(rpcErr.message);
+      }
+      return { ok: true };
+    }
+    if (!(STATUS_TRANSITIONS[order.status] ?? []).includes(data.status))
+      throw new Error(`এই স্ট্যাটাস পরিবর্তন করা যাবে না (${order.status} → ${data.status})`);
 
-    const { error } = await supabaseAdmin
+    // Conditional update: only the admin who wins the status race proceeds.
+    const { data: changed, error } = await supabaseAdmin
       .from("orders")
       .update({
         status: data.status,
         updated_at: new Date().toISOString(),
         ...(data.status === "cancelled" ? { cancel_reason: data.note || "অ্যাডমিন বাতিল করেছেন" } : {}),
       })
-      .eq("id", data.orderId);
+      .eq("id", data.orderId)
+      .eq("status", order.status)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!changed || changed.length === 0) throw new Error("অর্ডারের স্ট্যাটাস এরই মধ্যে বদলে গেছে, আবার দেখুন");
 
-    // restore stock when cancelling a non-cancelled order
-    if (data.status === "cancelled" && order.status !== "cancelled") {
+    if (data.status === "cancelled") {
+      // Delivered -> cancelled is a return: reverse every commission first.
+      // If reversal is unavailable (migration not run yet), put the status
+      // back and refuse, rather than letting the money leak.
+      if (order.status === "delivered") {
+        const { error: revErr } = await supabaseAdmin.rpc("reverse_commissions" as never, {
+          _order_id: data.orderId,
+        } as never);
+        if (revErr) {
+          await supabaseAdmin.from("orders").update({ status: "delivered" }).eq("id", data.orderId);
+          throw new Error("কমিশন ফেরতের ব্যবস্থা এখনো চালু হয়নি (migration চালাতে হবে): " + revErr.message);
+        }
+      }
+      // Restore stock exactly once (only the winning transition reaches here).
       const { data: items } = await supabaseAdmin
         .from("order_items")
         .select("product_id, quantity")
         .eq("order_id", order.id);
       for (const it of items ?? []) {
         if (!it.product_id) continue;
-        const { data: p } = await supabaseAdmin.from("products").select("stock").eq("id", it.product_id).maybeSingle();
-        if (p) await supabaseAdmin.from("products").update({ stock: p.stock + it.quantity }).eq("id", it.product_id);
+        await changeStock(supabaseAdmin, it.product_id, it.quantity);
       }
     }
 

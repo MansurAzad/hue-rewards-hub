@@ -71,6 +71,7 @@ type TabKey = (typeof TABS)[number][0];
 
 const RULE_FIELDS: { key: string; label: string; hint?: string }[] = [
   { key: "self_cashback", label: "নিজের কেনাকাটার ক্যাশব্যাক (৳)" },
+  { key: "level1_fixed", label: "লেভেল ১ fixed কমিশন (৳, ০ = % প্রযোজ্য)" },
   { key: "level1_percent", label: "লেভেল ১ কমিশন (%)" },
   { key: "level2_fixed", label: "লেভেল ২ (৳)" },
   { key: "level3_fixed", label: "লেভেল ৩ (৳)" },
@@ -79,7 +80,8 @@ const RULE_FIELDS: { key: string; label: string; hint?: string }[] = [
   { key: "level6_fixed", label: "লেভেল ৬ (৳)" },
   { key: "level7_fixed", label: "লেভেল ৭ (৳)" },
   { key: "level8_fixed", label: "লেভেল ৮ (৳)" },
-  { key: "max_levels", label: "সর্বোচ্চ লেভেল (১–১০)" },
+  { key: "max_levels", label: "সর্বোচ্চ লেভেল (১–৮)" },
+  { key: "commission_every_order", label: "প্রতি অর্ডারে কমিশন (১ = হ্যাঁ, ০ = শুধু প্রথম অর্ডারে)" },
   { key: "withdrawal_min", label: "সর্বনিম্ন উত্তোলন (৳)" },
   { key: "delivery_charge_dhaka", label: "ডেলিভারি চার্জ — ঢাকা (৳)" },
   { key: "delivery_charge_outside", label: "ডেলিভারি চার্জ — ঢাকার বাইরে (৳)" },

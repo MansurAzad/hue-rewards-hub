@@ -23,7 +23,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "নাম, মোবাইল আর ঠিকানা দিয়েই অর্ডার করুন, পণ্য হাতে পেয়ে টাকা দিন। ১০ লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে জমা হয়।",
+          "নাম, মোবাইল আর ঠিকানা দিয়েই অর্ডার করুন, পণ্য হাতে পেয়ে টাকা দিন। ৮ লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে জমা হয়।",
       },
       { property: "og:title", content: "Cartiva Mart — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
       {
@@ -96,9 +96,9 @@ function Index() {
               <span className="text-brand">পেয়ে টাকা</span>
             </h1>
             <p className="mt-4 max-w-sm text-muted-foreground">
-              কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা। প্রতিটি ডেলিভারিতে ওয়ালেটে ৳
-              {getSetting(settings, "self_cashback")} ক্যাশব্যাক আর {getSetting(settings, "max_levels")} লেভেল রেফারেল
-              বোনাস।
+              কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা। {getSetting(settings, "max_levels")} লেভেল পর্যন্ত রেফারেল
+              বোনাস ওয়ালেটে জমা হয় — লেভেল ১-এ ৳{getSetting(settings, "level1_fixed")}, লেভেল ২-এ ৳
+              {getSetting(settings, "level2_fixed")}, লেভেল ৩-এ ৳{getSetting(settings, "level3_fixed")}।
               {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
             </p>
             <div className="mt-6 flex gap-3">
@@ -211,10 +211,6 @@ function Index() {
             প্রথম পণ্য ডেলিভারি হলেই অ্যাকাউন্ট অ্যাক্টিভ। এরপর আপনার টিমের প্রতিটি ডেলিভারি থেকে বোনাস।
           </p>
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div className="border border-line bg-ink p-4">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">নিজের কেনাকাটা</p>
-              <p className="mt-1 font-display text-2xl text-accent">৳{getSetting(settings, "self_cashback")}</p>
-            </div>
             {levelRewards.map((l) => (
               <div key={l.level} className="border border-line bg-ink p-4">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">লেভেল {l.level}</p>

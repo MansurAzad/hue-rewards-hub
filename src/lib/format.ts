@@ -61,15 +61,16 @@ export const DEFAULT_LEVEL_REWARDS: { level: number; label: string }[] = [
 export type CommissionSettings = Record<string, number>;
 
 const DEFAULT_SETTINGS: CommissionSettings = {
-  self_cashback: 100,
+  self_cashback: 0,
   level1_percent: 10,
-  level2_fixed: 50,
-  level3_fixed: 40,
-  level4_fixed: 30,
-  level5_fixed: 25,
+  level1_fixed: 100,
+  level2_fixed: 80,
+  level3_fixed: 50,
+  level4_fixed: 20,
+  level5_fixed: 20,
   level6_fixed: 20,
   level7_fixed: 15,
-  level8_fixed: 10,
+  level8_fixed: 30,
   max_levels: 8,
   withdrawal_min: 100,
   delivery_charge_dhaka: 60,
@@ -96,11 +97,12 @@ export function deliveryCharge(
 export function settingsToLevelRewards(
   settings: CommissionSettings | null | undefined,
 ): { level: number; label: string }[] {
-  const maxLevels = Math.max(1, Math.min(10, getSetting(settings, "max_levels")));
+  const maxLevels = Math.max(1, Math.min(8, getSetting(settings, "max_levels")));
   const rewards: { level: number; label: string }[] = [];
   for (let i = 1; i <= maxLevels; i++) {
     if (i === 1) {
-      rewards.push({ level: 1, label: `${getSetting(settings, "level1_percent")}% (পণ্যমূল্যের)` });
+      const lv1Fixed = getSetting(settings, "level1_fixed");
+      rewards.push({ level: 1, label: lv1Fixed > 0 ? `৳${lv1Fixed}` : `${getSetting(settings, "level1_percent")}% (পণ্যমূল্যের)` });
     } else {
       rewards.push({ level: i, label: `৳${getSetting(settings, `level${i}_fixed`)}` });
     }

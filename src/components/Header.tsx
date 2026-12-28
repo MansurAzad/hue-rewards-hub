@@ -101,7 +101,7 @@ export function Footer() {
         <div>
           <p className="font-display text-lg uppercase text-foreground">Cartiva Mart</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            ক্যাশ অন ডেলিভারিতে কেনাকাটা এবং ১০ লেভেল পর্যন্ত রেফারেল আয়ের সুযোগ।
+            ক্যাশ অন ডেলিভারিতে কেনাকাটা এবং ৮ লেভেল পর্যন্ত রেফারেল আয়ের সুযোগ।
           </p>
         </div>
         <div className="font-display text-sm uppercase tracking-wide text-muted-foreground">
