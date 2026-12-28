@@ -112,7 +112,7 @@ function ProductPage() {
                 {product.review_count > 0 ? `${product.rating} · ${product.review_count} রিভিউ` : "এখনো রিভিউ নেই"}
               </span>
             </p>
-            <p className="mt-4 text-muted-foreground">{product.description}</p>
+            <p className="mt-4 whitespace-pre-line text-muted-foreground">{product.description}</p>
             <div className="mt-5 flex items-baseline gap-3">
               <span className="font-display text-3xl text-brand">{taka(product.price)}</span>
               {product.compare_at_price ? (
