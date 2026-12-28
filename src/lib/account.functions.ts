@@ -305,7 +305,10 @@ export const placeOrder = createServerFn({ method: "POST" })
 
     const total = Math.max(0, subtotal + delivery - discount);
 
-    const { data: order, error: oErr } = await supabase
+    // Orders are written with the server's privileged client: customers have no direct
+    // write access to orders, so amounts used for rewards cannot be tampered with.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: order, error: oErr } = await supabaseAdmin
       .from("orders")
       .insert({
         user_id: userId,
@@ -329,7 +332,6 @@ export const placeOrder = createServerFn({ method: "POST" })
       .insert(lines.map((l) => ({ ...l, order_id: order.id })));
     if (iErr) throw new Error(iErr.message);
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     for (const l of lines) {
       const p = products.find((x) => x.id === l.product_id);
       if (p) await supabaseAdmin.from("products").update({ stock: Math.max(0, p.stock - l.quantity) }).eq("id", p.id);
