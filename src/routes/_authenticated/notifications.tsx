@@ -8,9 +8,9 @@ import { dateTimeBn } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/notifications")({
   head: () => ({
     meta: [
-      { title: "নোটিফিকেশন — BoltBasket" },
+      { title: "নোটিফিকেশন — Cartiva Mart" },
       { name: "description", content: "অর্ডার, ওয়ালেট ও উত্তোলন সংক্রান্ত সব আপডেট এক জায়গায় দেখুন।" },
-      { property: "og:title", content: "নোটিফিকেশন — BoltBasket" },
+      { property: "og:title", content: "নোটিফিকেশন — Cartiva Mart" },
       { property: "og:description", content: "অর্ডার ও ওয়ালেটের সব আপডেট দেখুন।" },
     ],
   }),

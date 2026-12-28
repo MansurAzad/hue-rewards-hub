@@ -19,9 +19,9 @@ const productQuery = (id: string) =>
 export const Route = createFileRoute("/product/$id")({
   head: () => ({
     meta: [
-      { title: "পণ্যের বিস্তারিত — BoltBasket" },
+      { title: "পণ্যের বিস্তারিত — Cartiva Mart" },
       { name: "description", content: "পণ্যের দাম, বিবরণ, রিভিউ দেখুন এবং ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
-      { property: "og:title", content: "পণ্যের বিস্তারিত — BoltBasket" },
+      { property: "og:title", content: "পণ্যের বিস্তারিত — Cartiva Mart" },
       { property: "og:description", content: "রিভিউ দেখে ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
     ],
   }),

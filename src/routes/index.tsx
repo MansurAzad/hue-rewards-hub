@@ -19,13 +19,13 @@ const settingsQuery = queryOptions({
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "BoltBasket — ক্যাশ অন ডেলিভারিতে কেনাকাটা ও রেফারেল আয়" },
+      { title: "Cartiva Mart — ক্যাশ অন ডেলিভারিতে কেনাকাটা ও রেফারেল আয়" },
       {
         name: "description",
         content:
           "নাম, মোবাইল আর ঠিকানা দিয়েই অর্ডার করুন, পণ্য হাতে পেয়ে টাকা দিন। ১০ লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে জমা হয়।",
       },
-      { property: "og:title", content: "BoltBasket — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
+      { property: "og:title", content: "Cartiva Mart — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
       {
         property: "og:description",
         content: "অর্ডার করুন, ডেলিভারিতে টাকা দিন এবং রেফারেল থেকে আয় করুন।",

@@ -9,9 +9,9 @@ import { taka, dateTimeBn, ORDER_STATUS_BN, statusTone } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/orders/$id")({
   head: () => ({
     meta: [
-      { title: "অর্ডারের বিস্তারিত — BoltBasket" },
+      { title: "অর্ডারের বিস্তারিত — Cartiva Mart" },
       { name: "description", content: "অর্ডারের পণ্য, খরচের হিসাব ও ডেলিভারি স্ট্যাটাসের ইতিহাস দেখুন।" },
-      { property: "og:title", content: "অর্ডারের বিস্তারিত — BoltBasket" },
+      { property: "og:title", content: "অর্ডারের বিস্তারিত — Cartiva Mart" },
       { property: "og:description", content: "অর্ডার ট্র্যাক করুন।" },
     ],
   }),

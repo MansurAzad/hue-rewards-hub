@@ -17,9 +17,9 @@ import {
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
-      { title: "আমার ড্যাশবোর্ড — BoltBasket" },
+      { title: "আমার ড্যাশবোর্ড — Cartiva Mart" },
       { name: "description", content: "ওয়ালেট ব্যালেন্স, রেফারেল টিম, অর্ডার ও উত্তোলনের হিসাব দেখুন।" },
-      { property: "og:title", content: "আমার ড্যাশবোর্ড — BoltBasket" },
+      { property: "og:title", content: "আমার ড্যাশবোর্ড — Cartiva Mart" },
       { property: "og:description", content: "ওয়ালেট ও রেফারেল আয় ট্র্যাক করুন।" },
     ],
   }),

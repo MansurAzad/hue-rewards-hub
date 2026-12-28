@@ -9,9 +9,9 @@ import { taka } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/wishlist")({
   head: () => ({
     meta: [
-      { title: "উইশলিস্ট — BoltBasket" },
+      { title: "উইশলিস্ট — Cartiva Mart" },
       { name: "description", content: "পছন্দের পণ্যগুলো সংরক্ষণ করে রাখুন এবং পরে অর্ডার করুন।" },
-      { property: "og:title", content: "উইশলিস্ট — BoltBasket" },
+      { property: "og:title", content: "উইশলিস্ট — Cartiva Mart" },
       { property: "og:description", content: "পছন্দের পণ্য সংরক্ষণ করুন।" },
     ],
   }),

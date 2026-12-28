@@ -32,10 +32,10 @@ export function Header() {
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-5 px-5">
         <Link to="/" className="flex items-center gap-2">
           <span className="clip-diag grid size-7 place-items-center bg-brand font-display text-lg font-bold text-ink">
-            B
+            C
           </span>
           <span className="font-display text-xl tracking-wide text-foreground">
-            BOLT<span className="text-brand">BASKET</span>
+            CARTIVA <span className="text-brand">MART</span>
           </span>
         </Link>
         <nav className="ml-2 hidden items-center gap-6 font-display text-sm uppercase tracking-wide text-muted-foreground lg:flex">
@@ -99,7 +99,7 @@ export function Footer() {
     <footer className="mt-10 border-t border-line">
       <div className="mx-auto grid max-w-7xl gap-6 px-5 py-8 sm:grid-cols-3">
         <div>
-          <p className="font-display text-lg uppercase text-foreground">BoltBasket</p>
+          <p className="font-display text-lg uppercase text-foreground">Cartiva Mart</p>
           <p className="mt-2 text-sm text-muted-foreground">
             ক্যাশ অন ডেলিভারিতে কেনাকাটা এবং ১০ লেভেল পর্যন্ত রেফারেল আয়ের সুযোগ।
           </p>

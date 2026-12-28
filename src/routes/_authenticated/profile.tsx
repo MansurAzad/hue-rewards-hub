@@ -16,9 +16,9 @@ import { taka } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({
     meta: [
-      { title: "আমার প্রোফাইল — BoltBasket" },
+      { title: "আমার প্রোফাইল — Cartiva Mart" },
       { name: "description", content: "নাম, মোবাইল, ছবি ও ডেলিভারি ঠিকানা হালনাগাদ করুন এবং পাসওয়ার্ড বদলান।" },
-      { property: "og:title", content: "আমার প্রোফাইল — BoltBasket" },
+      { property: "og:title", content: "আমার প্রোফাইল — Cartiva Mart" },
       { property: "og:description", content: "প্রোফাইল ও ঠিকানা ব্যবস্থাপনা।" },
     ],
   }),

@@ -15,9 +15,9 @@ export const Route = createFileRoute("/auth")({
   },
   head: () => ({
     meta: [
-      { title: "লগইন ও রেজিস্ট্রেশন — BoltBasket" },
+      { title: "লগইন ও রেজিস্ট্রেশন — Cartiva Mart" },
       { name: "description", content: "অ্যাকাউন্ট খুলুন বা লগইন করুন, রেফারেল কোড দিয়ে টিমে যুক্ত হোন।" },
-      { property: "og:title", content: "লগইন ও রেজিস্ট্রেশন — BoltBasket" },
+      { property: "og:title", content: "লগইন ও রেজিস্ট্রেশন — Cartiva Mart" },
       { property: "og:description", content: "অ্যাকাউন্ট খুলে রেফারেল আয় শুরু করুন।" },
     ],
   }),

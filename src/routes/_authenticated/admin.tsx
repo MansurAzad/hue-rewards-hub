@@ -44,9 +44,9 @@ import {
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
     meta: [
-      { title: "অ্যাডমিন প্যানেল — BoltBasket" },
+      { title: "অ্যাডমিন প্যানেল — Cartiva Mart" },
       { name: "description", content: "পণ্য, অর্ডার, কুপন, ইউজার, উত্তোলন ও রিপোর্ট ব্যবস্থাপনা।" },
-      { property: "og:title", content: "অ্যাডমিন প্যানেল — BoltBasket" },
+      { property: "og:title", content: "অ্যাডমিন প্যানেল — Cartiva Mart" },
       { property: "og:description", content: "সম্পূর্ণ ব্যবসা ব্যবস্থাপনা এক জায়গায়।" },
       { name: "robots", content: "noindex" },
     ],

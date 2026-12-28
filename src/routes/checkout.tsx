@@ -17,9 +17,9 @@ const settingsQuery = queryOptions({
 export const Route = createFileRoute("/checkout")({
   head: () => ({
     meta: [
-      { title: "চেকআউট — BoltBasket" },
+      { title: "চেকআউট — Cartiva Mart" },
       { name: "description", content: "নাম, মোবাইল ও ঠিকানা দিয়ে ক্যাশ অন ডেলিভারিতে অর্ডার সম্পন্ন করুন।" },
-      { property: "og:title", content: "চেকআউট — BoltBasket" },
+      { property: "og:title", content: "চেকআউট — Cartiva Mart" },
       { property: "og:description", content: "ক্যাশ অন ডেলিভারিতে অর্ডার সম্পন্ন করুন।" },
     ],
   }),

@@ -6,9 +6,9 @@ import { taka } from "@/lib/format";
 export const Route = createFileRoute("/cart")({
   head: () => ({
     meta: [
-      { title: "কার্ট — BoltBasket" },
+      { title: "কার্ট — Cartiva Mart" },
       { name: "description", content: "আপনার কার্টে থাকা পণ্যগুলো দেখুন ও ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
-      { property: "og:title", content: "কার্ট — BoltBasket" },
+      { property: "og:title", content: "কার্ট — Cartiva Mart" },
       { property: "og:description", content: "কার্টের পণ্য দেখে চেকআউট করুন।" },
     ],
   }),

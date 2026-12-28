@@ -72,7 +72,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "BoltBasket — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
+      { title: "Cartiva Mart — ক্যাশ অন ডেলিভারি অনলাইন শপ" },
       {
         name: "description",
         content: "বাংলাদেশের যেকোনো জায়গায় ক্যাশ অন ডেলিভারিতে কেনাকাটা করুন এবং রেফারেল থেকে আয় করুন।",
