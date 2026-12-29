@@ -26,6 +26,11 @@ function absoluteImage(url: string) {
 }
 
 export const Route = createFileRoute("/product/$id")({
+  loader: async ({ context, params }) => {
+    const product = await context.queryClient.ensureQueryData(productQuery(params.id));
+    if (!product) throw notFound();
+    return product;
+  },
   head: ({ loaderData: product }) => {
     if (!product)
       return {
@@ -56,7 +61,7 @@ export const Route = createFileRoute("/product/$id")({
       },
     };
     if (product.review_count > 0) {
-      jsonLd.aggregateRating = {
+      jsonLd["aggregateRating"] = {
         "@type": "AggregateRating",
         ratingValue: product.rating,
         reviewCount: product.review_count,
@@ -79,11 +84,6 @@ export const Route = createFileRoute("/product/$id")({
       links: [{ rel: "canonical", href: url }],
       scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd) }],
     };
-  },
-  loader: async ({ context, params }) => {
-    const product = await context.queryClient.ensureQueryData(productQuery(params.id));
-    if (!product) throw notFound();
-    return product;
   },
   component: ProductPage,
   errorComponent: () => <Message text="পণ্যটি লোড করা যায়নি।" />,
