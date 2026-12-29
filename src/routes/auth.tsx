@@ -1,16 +1,20 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { useSession } from "@/lib/use-session";
+import { banglaError } from "@/lib/errors";
+import { checkReferralCode } from "@/lib/shop.functions";
 
-type Search = { ref?: string; redirect?: string };
+type Search = { ref?: string; redirect?: string; mode?: string };
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>): Search => {
     const out: Search = {};
     if (typeof search["ref"] === "string") out.ref = search["ref"];
     if (typeof search["redirect"] === "string") out.redirect = search["redirect"];
+    if (typeof search["mode"] === "string") out.mode = search["mode"];
     return out;
   },
   head: () => ({
@@ -24,39 +28,96 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+type Mode = "login" | "signup" | "forgot" | "reset";
+
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useSession();
-  const [mode, setMode] = useState<"login" | "signup">(search.ref ? "signup" : "login");
+  const verifyRef = useServerFn(checkReferralCode);
+  const [mode, setMode] = useState<Mode>(
+    search.mode === "reset" ? "reset" : search.ref ? "signup" : "login",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [refCode, setRefCode] = useState(search.ref ?? "");
+  const [refWarning, setRefWarning] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Password-recovery links land here with a recovery session. Switch to
+  // the "set a new password" form instead of bouncing to the dashboard.
   useEffect(() => {
-    if (user) navigate({ to: search.redirect === "checkout" ? "/checkout" : "/dashboard", replace: true });
-  }, [user, navigate, search.redirect]);
+    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
+      setMode("reset");
+    }
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setMode("reset");
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (user && mode !== "reset") {
+      navigate({ to: search.redirect === "checkout" ? "/checkout" : "/dashboard", replace: true });
+    }
+  }, [user, navigate, search.redirect, mode]);
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError("");
+    setInfo("");
+    setRefWarning("");
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setInfo("");
+    setRefWarning("");
     setBusy(true);
     try {
-      if (mode === "signup") {
+      if (mode === "forgot") {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth?mode=reset`,
+        });
+        if (err) throw err;
+        setInfo("পাসওয়ার্ড বদলানোর লিংক আপনার ইমেইলে পাঠানো হয়েছে। লিংকে ক্লিক করে নতুন পাসওয়ার্ড দিন।");
+      } else if (mode === "reset") {
+        if (password.length < 6) throw new Error("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
+        const { error: err } = await supabase.auth.updateUser({ password });
+        if (err) throw err;
+        setInfo("পাসওয়ার্ড বদলানো হয়েছে। এখন ড্যাশবোর্ডে যাচ্ছেন...");
+        setTimeout(() => navigate({ to: "/dashboard", replace: true }), 800);
+      } else if (mode === "signup") {
         if (!/^01[3-9]\d{8}$/.test(phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
         if (password.length < 6) throw new Error("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
+        const code = refCode.trim();
+        if (code) {
+          // Never let a wrong referral code vanish silently: verify it,
+          // block signup on a known-wrong code, warn if it cannot be checked.
+          try {
+            const res = await verifyRef({ data: { code } });
+            if (res.known && !res.valid) {
+              throw new Error("রেফারেল কোডটি সঠিক নয়। কোডটি ঠিক করুন, অথবা কোড ছাড়া অ্যাকাউন্ট খুলতে ঘরটি খালি রাখুন।");
+            }
+            if (!res.known) {
+              setRefWarning("রেফারেল কোডটি এখন যাচাই করা যায়নি। কোড ভুল হলে রেফারেল বোনাস পাবেন না — কোডটি মিলিয়ে নিন।");
+            }
+          } catch (e2) {
+            if (e2 instanceof Error && /[\u0980-\u09FF]/.test(e2.message)) throw e2;
+            setRefWarning("রেফারেল কোডটি এখন যাচাই করা যায়নি। কোড ভুল হলে রেফারেল বোনাস পাবেন না — কোডটি মিলিয়ে নিন।");
+          }
+        }
         const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             emailRedirectTo: window.location.origin,
-            data: { full_name: fullName.trim(), phone: phone.trim(), referral_code: refCode.trim() },
+            data: { full_name: fullName.trim(), phone: phone.trim(), referral_code: code },
           },
         });
         if (err) throw err;
@@ -66,34 +127,78 @@ function AuthPage() {
         if (err) throw err;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "সমস্যা হয়েছে");
+      setError(banglaError(err));
     } finally {
       setBusy(false);
     }
   }
 
+  const title =
+    mode === "login" ? "লগইন" : mode === "signup" ? "রেজিস্টার" : mode === "forgot" ? "পাসওয়ার্ড ভুলে গেছেন" : "নতুন পাসওয়ার্ড";
+
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-md px-5 py-10">
-        <div className="panel-card p-6">
+      <main className="mx-auto max-w-md px-4 py-10 sm:px-5">
+        <div className="panel-card p-5 sm:p-6">
           <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
-            {mode === "login" ? "লগইন" : "রেজিস্টার"} <span className="text-brand">/</span>
+            {title} <span className="text-brand">/</span>
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            প্রথম পণ্য ডেলিভারি হলেই আপনার অ্যাকাউন্ট অ্যাক্টিভ হবে।
+            {mode === "forgot"
+              ? "আপনার ইমেইল দিন, পাসওয়ার্ড বদলানোর লিংক পাঠানো হবে।"
+              : mode === "reset"
+                ? "নতুন পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর)।"
+                : "প্রথম পণ্য ডেলিভারি হলেই আপনার অ্যাকাউন্ট অ্যাক্টিভ হবে।"}
           </p>
 
           <form onSubmit={submit} className="mt-5 space-y-4">
             {mode === "signup" && (
               <>
-                <Field label="পুরো নাম" value={fullName} onChange={setFullName} required />
-                <Field label="মোবাইল নম্বর" value={phone} onChange={setPhone} placeholder="01XXXXXXXXX" required />
-                <Field label="রেফারেল কোড (থাকলে)" value={refCode} onChange={setRefCode} />
+                <Field id="full-name" label="পুরো নাম" value={fullName} onChange={setFullName} autoComplete="name" required />
+                <Field
+                  id="phone"
+                  label="মোবাইল নম্বর"
+                  value={phone}
+                  onChange={setPhone}
+                  placeholder="01XXXXXXXXX"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  required
+                />
+                <Field
+                  id="referral-code"
+                  label="রেফারেল কোড (থাকলে)"
+                  value={refCode}
+                  onChange={setRefCode}
+                  autoComplete="off"
+                />
+                {refWarning && <p className="border border-accent/40 bg-accent/10 p-2 text-sm text-accent">{refWarning}</p>}
               </>
             )}
-            <Field label="ইমেইল" type="email" value={email} onChange={setEmail} required />
-            <Field label="পাসওয়ার্ড" type="password" value={password} onChange={setPassword} required />
+            {mode !== "reset" && (
+              <Field
+                id="email"
+                label="ইমেইল"
+                type="email"
+                value={email}
+                onChange={setEmail}
+                autoComplete="email"
+                inputMode="email"
+                required
+              />
+            )}
+            {mode !== "forgot" && (
+              <Field
+                id="password"
+                label={mode === "reset" ? "নতুন পাসওয়ার্ড" : "পাসওয়ার্ড"}
+                type="password"
+                value={password}
+                onChange={setPassword}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                required
+              />
+            )}
 
             {error && <p className="border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
             {info && <p className="border border-line bg-ink p-2 text-sm text-accent">{info}</p>}
@@ -101,22 +206,32 @@ function AuthPage() {
             <button
               type="submit"
               disabled={busy}
-              className="clip-diag w-full -skew-x-6 bg-brand py-3 font-display text-lg font-bold text-primary-foreground disabled:opacity-60"
+              className="clip-diag min-h-11 w-full -skew-x-6 bg-brand py-3 font-display text-lg font-bold text-primary-foreground disabled:opacity-60"
             >
-              {busy ? "অপেক্ষা করুন..." : mode === "login" ? "লগইন করুন" : "অ্যাকাউন্ট খুলুন"}
+              {busy
+                ? "অপেক্ষা করুন..."
+                : mode === "login"
+                  ? "লগইন করুন"
+                  : mode === "signup"
+                    ? "অ্যাকাউন্ট খুলুন"
+                    : mode === "forgot"
+                      ? "লিংক পাঠান"
+                      : "পাসওয়ার্ড বদলান"}
             </button>
           </form>
 
+          {mode === "login" && (
+            <button onClick={() => switchMode("forgot")} className="mt-2 min-h-11 w-full text-sm text-brand">
+              পাসওয়ার্ড ভুলে গেছেন?
+            </button>
+          )}
           <button
-            onClick={() => {
-              setMode(mode === "login" ? "signup" : "login");
-              setError("");
-            }}
-            className="mt-4 w-full text-sm text-muted-foreground"
+            onClick={() => switchMode(mode === "login" ? "signup" : "login")}
+            className="min-h-11 w-full text-sm text-muted-foreground"
           >
             {mode === "login" ? "নতুন অ্যাকাউন্ট খুলুন" : "আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন"}
           </button>
-          <Link to="/" className="mt-3 block text-center text-xs uppercase tracking-wide text-brand">
+          <Link to="/" className="flex min-h-11 items-center justify-center text-center text-xs uppercase tracking-wide text-brand">
             শপে ফিরে যান
           </Link>
         </div>
@@ -126,30 +241,42 @@ function AuthPage() {
 }
 
 function Field({
+  id,
   label,
   value,
   onChange,
   type = "text",
   placeholder,
   required,
+  autoComplete,
+  inputMode,
 }: {
+  id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   placeholder?: string;
   required?: boolean;
+  autoComplete?: string;
+  inputMode?: "tel" | "email" | "numeric" | "text";
 }) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+        {label}
+      </label>
       <input
+        id={id}
+        name={id}
         type={type}
         value={value}
         placeholder={placeholder}
         required={required}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+        className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
       />
     </div>
   );

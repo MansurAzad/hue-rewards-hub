@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { getOrderDetail, cancelOrder } from "@/lib/account.functions";
 import { taka, dateTimeBn, ORDER_STATUS_BN, statusTone } from "@/lib/format";
+import { ErrorRetry, SkeletonRows } from "@/components/QueryState";
+import { banglaError } from "@/lib/errors";
 
 export const Route = createFileRoute("/_authenticated/orders/$id")({
   head: () => ({
@@ -25,7 +27,7 @@ function OrderDetailPage() {
   const fetchOrder = useServerFn(getOrderDetail);
   const cancel = useServerFn(cancelOrder);
   const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: ["order", id], queryFn: () => fetchOrder({ data: { id } }) });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["order", id], queryFn: () => fetchOrder({ data: { id } }), staleTime: 30_000 });
 
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
@@ -36,7 +38,7 @@ function OrderDetailPage() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-4xl space-y-5 px-5 py-8">
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-5">
         <div className="flex items-center justify-between">
           <h1 className="-skew-x-3 font-display text-2xl uppercase text-foreground">
             অর্ডার <span className="text-brand">/</span>
@@ -47,14 +49,15 @@ function OrderDetailPage() {
         </div>
 
         {isLoading ? (
-          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+          <SkeletonRows rows={3} />
         ) : error || !order ? (
-          <div className="panel-card p-8 text-center text-destructive">
-            {error instanceof Error ? error.message : "অর্ডার পাওয়া যায়নি"}
-          </div>
+          <ErrorRetry
+            onRetry={() => void refetch()}
+            message={error ? banglaError(error, "অর্ডার লোড করা যায়নি।") : "অর্ডার পাওয়া যায়নি।"}
+          />
         ) : (
           <>
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="font-display text-lg text-foreground">অর্ডার #{order.id.slice(0, 8).toUpperCase()}</p>
@@ -84,7 +87,7 @@ function OrderDetailPage() {
               )}
             </section>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">পণ্য</p>
               <div className="space-y-2 text-sm">
                 {data.items.map((it) => (
@@ -112,7 +115,7 @@ function OrderDetailPage() {
               </div>
             </section>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="mb-2 font-display uppercase tracking-wide text-muted-foreground">ডেলিভারি তথ্য</p>
               <p className="text-sm text-foreground">{order.customer_name}</p>
               <p className="text-sm text-muted-foreground">{order.phone}</p>
@@ -123,7 +126,7 @@ function OrderDetailPage() {
               {order.note && <p className="mt-2 text-sm text-muted-foreground">নোট: {order.note}</p>}
             </section>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">স্ট্যাটাস ইতিহাস</p>
               {data.history.length === 0 ? (
                 <p className="text-sm text-muted-foreground">কোনো রেকর্ড নেই।</p>
@@ -143,7 +146,7 @@ function OrderDetailPage() {
             </section>
 
             {order.status === "pending" && (
-              <section className="panel-card p-6">
+              <section className="panel-card p-4 sm:p-6">
                 <p className="font-display uppercase tracking-wide text-muted-foreground">অর্ডার বাতিল</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <input
@@ -161,7 +164,7 @@ function OrderDetailPage() {
                         await qc.invalidateQueries({ queryKey: ["dashboard"] });
                         await qc.invalidateQueries({ queryKey: ["notifications"] });
                       } catch (e2) {
-                        setErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+                        setErr(banglaError(e2));
                       }
                     }}
                     className="border border-destructive/60 px-4 py-2.5 text-sm text-destructive"

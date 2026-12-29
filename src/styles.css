@@ -93,6 +93,15 @@
     border-color: var(--color-border);
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  img {
+    max-width: 100%;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -104,5 +113,14 @@
   h2,
   h3 {
     font-family: var(--font-display);
+  }
+}
+
+/* Small screens: 16px form text stops iOS Safari auto-zoom on focus. */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 }

@@ -4,16 +4,18 @@ import { useMemo, useState } from "react";
 import { listProducts, getPublicCommissionSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
-import { taka, settingsToLevelRewards, getSetting } from "@/lib/format";
+import { taka, getSetting } from "@/lib/format";
 
 const productsQuery = queryOptions({
   queryKey: ["products"],
   queryFn: () => listProducts(),
+  staleTime: 120_000,
 });
 
 const settingsQuery = queryOptions({
   queryKey: ["commission-settings"],
   queryFn: () => getPublicCommissionSettings(),
+  staleTime: 120_000,
 });
 
 export const Route = createFileRoute("/")({
@@ -48,7 +50,6 @@ function Index() {
   const { data: products } = useSuspenseQuery(productsQuery);
   const { data: settings } = useSuspenseQuery(settingsQuery);
   const { add } = useCart();
-  const levelRewards = settingsToLevelRewards(settings);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -75,6 +76,8 @@ function Index() {
     if (sort === "price-asc") list.sort((a, b) => Number(a.price) - Number(b.price));
     if (sort === "price-desc") list.sort((a, b) => Number(b.price) - Number(a.price));
     if (sort === "rating") list.sort((a, b) => b.rating - a.rating);
+    if (sort === "new")
+      list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     return list;
   }, [products, search, category, maxPrice, inStockOnly, sort]);
 
@@ -84,13 +87,13 @@ function Index() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-10 px-5 py-8">
-        <section className="panel-card relative overflow-hidden p-8 md:p-12">
+      <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-5">
+        <section className="panel-card relative overflow-hidden p-5 sm:p-8 md:p-12">
           <div className="absolute -right-16 bottom-0 top-0 w-2/3 -skew-x-12 bg-brand/10" />
           <div className="clip-diag absolute right-24 top-6 h-16 w-16 -skew-x-12 bg-accent" />
           <div className="relative max-w-xl">
             <p className="mb-3 font-display text-xs uppercase tracking-[0.3em] text-brand">সারা বাংলাদেশে ডেলিভারি</p>
-            <h1 className="-skew-x-3 font-display text-5xl font-bold uppercase leading-[0.95] text-foreground md:text-6xl">
+            <h1 className="-skew-x-3 font-display text-4xl font-bold uppercase leading-[0.95] text-foreground sm:text-5xl md:text-6xl">
               পণ্য হাতে
               <br />
               <span className="text-brand">পেয়ে টাকা</span>
@@ -101,16 +104,16 @@ function Index() {
               {getSetting(settings, "level2_fixed")}, লেভেল ৩-এ ৳{getSetting(settings, "level3_fixed")}।
               {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
             </p>
-            <div className="mt-6 flex gap-3">
+            <div className="mt-6 flex flex-wrap gap-3">
               <a
                 href="#products"
-                className="clip-diag -skew-x-6 bg-accent px-6 py-3 font-display font-bold tracking-wide text-accent-foreground"
+                className="clip-diag flex min-h-11 -skew-x-6 items-center bg-accent px-6 py-3 font-display font-bold tracking-wide text-accent-foreground"
               >
                 এখনই কিনুন
               </a>
               <Link
                 to="/dashboard"
-                className="-skew-x-6 border border-line px-6 py-3 font-display tracking-wide text-muted-foreground"
+                className="flex min-h-11 -skew-x-6 items-center border border-line px-6 py-3 font-display tracking-wide text-muted-foreground"
               >
                 রেফারেল আয়
               </Link>
@@ -123,7 +126,7 @@ function Index() {
             <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">
               ফিচার্ড <span className="text-brand">/</span>
             </h2>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {featured.map((p) => (
                 <ProductCard key={p.id} p={p} onAdd={add} />
               ))}
@@ -143,12 +146,14 @@ function Index() {
 
           <div className="panel-card grid gap-3 p-4 md:grid-cols-4">
             <input
+              aria-label="পণ্য খুঁজুন"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="পণ্য খুঁজুন..."
               className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand md:col-span-2"
             />
             <select
+              aria-label="সাজান"
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
               className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
@@ -159,16 +164,18 @@ function Index() {
               <option value="rating">রেটিং</option>
             </select>
             <input
+              aria-label="সর্বোচ্চ দাম"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
               type="number"
+              inputMode="numeric"
               placeholder="সর্বোচ্চ দাম"
               className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
               <button
                 onClick={() => setCategory("all")}
-                className={`border px-3 py-1.5 text-xs font-display uppercase ${
+                className={`min-h-11 border px-3 py-1.5 text-xs font-display uppercase sm:min-h-0 ${
                   category === "all" ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
                 }`}
               >
@@ -178,7 +185,7 @@ function Index() {
                 <button
                   key={c}
                   onClick={() => setCategory(c)}
-                  className={`border px-3 py-1.5 text-xs font-display uppercase ${
+                  className={`min-h-11 border px-3 py-1.5 text-xs font-display uppercase sm:min-h-0 ${
                     category === c ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
                   }`}
                 >
@@ -192,10 +199,29 @@ function Index() {
             </div>
           </div>
 
-          {filtered.length === 0 ? (
-            <div className="panel-card p-10 text-center text-muted-foreground">এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।</div>
+          {products.length === 0 ? (
+            <div className="panel-card p-6 sm:p-10 text-center">
+              <p className="font-display text-2xl uppercase text-foreground">শীঘ্রই পণ্য আসছে</p>
+              <p className="mt-2 text-sm text-muted-foreground">আমরা পণ্য সাজাচ্ছি। কিছুদিন পর আবার দেখুন।</p>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="panel-card p-6 sm:p-10 text-center text-muted-foreground">
+              <p>এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।</p>
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setCategory("all");
+                  setMaxPrice("");
+                  setInStockOnly(false);
+                  setSort("new");
+                }}
+                className="clip-diag mt-4 min-h-11 bg-brand px-5 py-2.5 font-display text-sm font-bold text-primary-foreground"
+              >
+                ফিল্টার মুছুন
+              </button>
+            </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {filtered.map((p) => (
                 <ProductCard key={p.id} p={p} onAdd={add} />
               ))}
@@ -203,27 +229,6 @@ function Index() {
           )}
         </section>
 
-        <section className="panel-card p-6">
-          <h2 className="-skew-x-3 font-display text-2xl uppercase text-foreground">
-            রেফারেল <span className="text-brand">/</span> কাঠামো
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            প্রথম পণ্য ডেলিভারি হলেই অ্যাকাউন্ট অ্যাক্টিভ। এরপর আপনার টিমের প্রতিটি ডেলিভারি থেকে বোনাস।
-          </p>
-          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-            {levelRewards.map((l) => (
-              <div key={l.level} className="border border-line bg-ink p-4">
-                <p className="text-xs uppercase tracking-wide text-muted-foreground">লেভেল {l.level}</p>
-                <p className="mt-1 font-display text-2xl text-foreground">{l.label}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            সর্বনিম্ন উত্তোলন ৳{getSetting(settings, "withdrawal_min")} · ডেলিভারি চার্জ: ঢাকায় ৳
-            {getSetting(settings, "delivery_charge_dhaka")}, ঢাকার বাইরে ৳
-            {getSetting(settings, "delivery_charge_outside")}
-          </p>
-        </section>
       </main>
       <Footer />
     </div>
@@ -254,6 +259,7 @@ function ProductCard({
           src={p.image_url || "/images/p1.jpg"}
           alt={p.name}
           loading="lazy"
+          decoding="async"
           width={1024}
           height={1024}
           className="aspect-square w-full object-cover"
@@ -269,8 +275,8 @@ function ProductCard({
           </span>
         )}
       </Link>
-      <div className="p-4">
-        <Link to="/product/$id" params={{ id: p.id }} className="font-display text-lg leading-tight text-foreground">
+      <div className="p-3 sm:p-4">
+        <Link to="/product/$id" params={{ id: p.id }} className="block break-words font-display text-base leading-tight text-foreground sm:text-lg">
           {p.name}
         </Link>
         <p className="mb-1 text-xs text-muted-foreground">{p.category}</p>
@@ -289,7 +295,7 @@ function ProductCard({
         <button
           disabled={p.stock === 0}
           onClick={() => onAdd({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
-          className="clip-diag mt-3 w-full bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50"
+          className="clip-diag mt-3 min-h-11 w-full bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50"
         >
           {p.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
         </button>

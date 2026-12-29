@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Header, Footer } from "@/components/Header";
+import { ErrorRetry, SkeletonRows } from "@/components/QueryState";
+import { banglaError } from "@/lib/errors";
 import { getDashboard, requestWithdrawal } from "@/lib/account.functions";
 import {
   taka,
@@ -30,13 +32,18 @@ function Dashboard() {
   const fetchDashboard = useServerFn(getDashboard);
   const withdraw = useServerFn(requestWithdrawal);
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => fetchDashboard(),
+    staleTime: 30_000,
+  });
 
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("bkash");
   const [account, setAccount] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
 
   async function submitWithdraw(e: React.FormEvent) {
     e.preventDefault();
@@ -49,7 +56,7 @@ function Dashboard() {
       setAccount("");
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+      setErr(banglaError(e2));
     }
   }
 
@@ -63,7 +70,7 @@ function Dashboard() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
             আমার ড্যাশবোর্ড <span className="text-brand">/</span>
@@ -86,11 +93,13 @@ function Dashboard() {
           </div>
         </div>
 
-        {isLoading || !data ? (
-          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        {isError ? (
+          <ErrorRetry onRetry={() => void refetch()} />
+        ) : isLoading || !data ? (
+          <SkeletonRows />
         ) : (
           <>
-            <div className="grid gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat label="ওয়ালেট ব্যালেন্স" value={taka(data.profile?.wallet_balance)} accent />
               <Stat
                 label="অ্যাকাউন্ট স্ট্যাটাস"
@@ -105,7 +114,7 @@ function Dashboard() {
               />
             </div>
 
-            <div className="grid gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label="মোট খরচ" value={taka(data.stats.spent)} />
               <Stat label="রেফারেল আয়" value={taka(data.stats.referralEarned)} accent />
               <Stat label="ক্যাশব্যাক" value={taka(data.stats.cashback)} accent />
@@ -113,25 +122,41 @@ function Dashboard() {
               <Stat label="পেন্ডিং উত্তোলন" value={taka(data.stats.pendingWithdrawal)} />
             </div>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="font-display uppercase tracking-wide text-muted-foreground">আমার রেফারেল লিংক</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <code className="flex-1 overflow-x-auto border border-line bg-ink px-3 py-2.5 text-sm text-foreground">
+                <code className="min-w-0 flex-1 break-all border border-line bg-ink px-3 py-2.5 text-sm text-foreground">
                   {referralLink}
                 </code>
                 <button
-                  onClick={() => navigator.clipboard.writeText(referralLink)}
-                  className="clip-diag bg-accent px-4 py-2.5 font-display text-sm font-bold text-accent-foreground"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(referralLink);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    } catch {
+                      setCopied(false);
+                    }
+                  }}
+                  className="clip-diag min-h-11 bg-accent px-4 py-2.5 font-display text-sm font-bold text-accent-foreground"
                 >
-                  কপি
+                  {copied ? "✓ কপি হয়েছে" : "কপি"}
                 </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Cartiva Mart-এ ক্যাশ অন ডেলিভারিতে কেনাকাটা করুন: ${referralLink}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-h-11 items-center border border-line px-4 py-2.5 font-display text-sm text-foreground hover:border-accent"
+                >
+                  WhatsApp-এ পাঠান
+                </a>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 রেফারেল কোড: <span className="text-brand">{data.profile?.referral_code}</span>
               </p>
             </section>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
                 {data.levels.slice(0, maxLevels).map((l) => (
@@ -161,7 +186,7 @@ function Dashboard() {
             </section>
 
             <div className="grid gap-5 lg:grid-cols-5">
-              <section className="panel-card p-6 lg:col-span-3">
+              <section className="panel-card p-4 sm:p-6 lg:col-span-3">
                 <div className="mb-3 flex items-center justify-between">
                   <p className="font-display uppercase tracking-wide text-muted-foreground">আমার অর্ডার</p>
                   {data.orders.length > 0 && (
@@ -265,13 +290,22 @@ function Dashboard() {
                   {taka(Number(data.profile?.wallet_balance ?? 0) - data.stats.pendingWithdrawal)}
                 </p>
                 <form onSubmit={submitWithdraw} className="mt-3 space-y-3">
+                  <label htmlFor="withdraw-amount" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                    পরিমাণ
+                  </label>
                   <input
+                    id="withdraw-amount"
+                    inputMode="numeric"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder={`পরিমাণ (সর্বনিম্ন ${minWithdrawal})`}
                     className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
+                  <label htmlFor="withdraw-method" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                    মাধ্যম
+                  </label>
                   <select
+                    id="withdraw-method"
                     value={method}
                     onChange={(e) => setMethod(e.target.value)}
                     className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
@@ -280,7 +314,13 @@ function Dashboard() {
                     <option value="nagad">নগদ</option>
                     <option value="rocket">রকেট</option>
                   </select>
+                  <label htmlFor="withdraw-account" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                    অ্যাকাউন্ট নম্বর
+                  </label>
                   <input
+                    id="withdraw-account"
+                    inputMode="tel"
+                    autoComplete="off"
                     value={account}
                     onChange={(e) => setAccount(e.target.value)}
                     placeholder="অ্যাকাউন্ট নম্বর"
@@ -288,7 +328,7 @@ function Dashboard() {
                   />
                   {err && <p className="text-sm text-destructive">{err}</p>}
                   {msg && <p className="text-sm text-accent">{msg}</p>}
-                  <button className="clip-diag w-full bg-brand py-3 font-display font-bold text-primary-foreground">
+                  <button className="clip-diag min-h-11 w-full bg-brand py-3 font-display font-bold text-primary-foreground">
                     রিকোয়েস্ট পাঠান
                   </button>
                 </form>
