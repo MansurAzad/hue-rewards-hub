@@ -83,32 +83,48 @@ export const getDashboard = createServerFn({ method: "GET" })
       supabase.from("wishlists").select("id", { count: "exact", head: true }).eq("user_id", userId),
     ]);
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Team tree needs the service-role client. If the hosting env has no
+    // service key yet, degrade to empty team data instead of failing the
+    // whole dashboard (profile, orders, wallet and the admin link must
+    // still work from the user's own RLS-scoped reads above).
     const levels: { level: number; members: number; active: number; earned: number }[] = [];
-    let current: string[] = [userId];
-    for (let lvl = 1; lvl <= 8; lvl++) {
-      if (current.length === 0) {
-        levels.push({ level: lvl, members: 0, active: 0, earned: 0 });
-        continue;
+    let directs: { full_name: string; referral_code: string; is_active: boolean; created_at: string }[] = [];
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      let current: string[] = [userId];
+      for (let lvl = 1; lvl <= 8; lvl++) {
+        if (current.length === 0) {
+          levels.push({ level: lvl, members: 0, active: 0, earned: 0 });
+          continue;
+        }
+        const { data: kids } = await supabaseAdmin.from("profiles").select("id, is_active").in("referred_by", current);
+        const rows = kids ?? [];
+        const earned = (txs ?? []).filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
+        levels.push({
+          level: lvl,
+          members: rows.length,
+          active: rows.filter((r) => r.is_active).length,
+          earned,
+        });
+        current = rows.map((k) => k.id);
       }
-      const { data: kids } = await supabaseAdmin.from("profiles").select("id, is_active").in("referred_by", current);
-      const rows = kids ?? [];
-      const earned = (txs ?? []).filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
-      levels.push({
-        level: lvl,
-        members: rows.length,
-        active: rows.filter((r) => r.is_active).length,
-        earned,
-      });
-      current = rows.map((k) => k.id);
-    }
 
-    const { data: directs } = await supabaseAdmin
-      .from("profiles")
-      .select("full_name, referral_code, is_active, created_at")
-      .eq("referred_by", userId)
-      .order("created_at", { ascending: false })
-      .limit(50);
+      const { data: directRows } = await supabaseAdmin
+        .from("profiles")
+        .select("full_name, referral_code, is_active, created_at")
+        .eq("referred_by", userId)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      directs = directRows ?? [];
+    } catch (err) {
+      console.error("[dashboard] team data unavailable:", err instanceof Error ? err.message : err);
+      if (levels.length === 0) {
+        for (let lvl = 1; lvl <= 8; lvl++) {
+          const earned = (txs ?? []).filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
+          levels.push({ level: lvl, members: 0, active: 0, earned });
+        }
+      }
+    }
 
     const settingsMapped = (settings ?? []).reduce(
       (acc, row) => {
