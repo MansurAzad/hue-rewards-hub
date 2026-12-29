@@ -213,7 +213,7 @@ export const getAdminData = createServerFn({ method: "GET" })
     };
     let exact: AdminStats | null = null;
     try {
-      const { data: rpcData, error: rpcErr } = await supabase.rpc("admin_stats" as never);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("admin_stats" as never, {} as never);
       if (!rpcErr && rpcData) exact = rpcData as AdminStats;
     } catch {
       exact = null;
