@@ -47,15 +47,16 @@ export function statusTone(status: string): string {
   }
 }
 
+// Owner rule (2026-12-29): 100/80/50/20/20/20/20/30 = ৳340 per delivered order.
 export const DEFAULT_LEVEL_REWARDS: { level: number; label: string }[] = [
-  { level: 1, label: "১০% (পণ্যমূল্যের)" },
-  { level: 2, label: "৳৫০" },
-  { level: 3, label: "৳৪০" },
-  { level: 4, label: "৳৩০" },
-  { level: 5, label: "৳২৫" },
+  { level: 1, label: "৳১০০" },
+  { level: 2, label: "৳৮০" },
+  { level: 3, label: "৳৫০" },
+  { level: 4, label: "৳২০" },
+  { level: 5, label: "৳২০" },
   { level: 6, label: "৳২০" },
-  { level: 7, label: "৳১৫" },
-  { level: 8, label: "৳১০" },
+  { level: 7, label: "৳২০" },
+  { level: 8, label: "৳৩০" },
 ];
 
 export type CommissionSettings = Record<string, number>;
@@ -69,7 +70,7 @@ const DEFAULT_SETTINGS: CommissionSettings = {
   level4_fixed: 20,
   level5_fixed: 20,
   level6_fixed: 20,
-  level7_fixed: 15,
+  level7_fixed: 20,
   level8_fixed: 30,
   max_levels: 8,
   withdrawal_min: 100,

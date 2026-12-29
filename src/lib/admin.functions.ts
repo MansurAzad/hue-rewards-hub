@@ -30,27 +30,12 @@ async function adminClient() {
   }
 }
 
-// Optimistic-lock stock change: only succeeds if stock is still the value we
-// read, so concurrent orders/cancels cannot oversell or double-restore.
-async function changeStock(
-  supabaseAdmin: SupabaseClient<Database>,
-  productId: string,
-  delta: number,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: p } = await supabaseAdmin.from("products").select("stock").eq("id", productId).maybeSingle();
-    if (!p) return false;
-    const next = p.stock + delta;
-    if (next < 0) return false;
-    const { data: updated } = await supabaseAdmin
-      .from("products")
-      .update({ stock: next })
-      .eq("id", productId)
-      .eq("stock", p.stock)
-      .select("id");
-    if (updated && updated.length > 0) return true;
-  }
-  return false;
+function rpcError(error: { message: string } | null, fallback: string): Error {
+  const msg = error?.message ?? "";
+  if (/[\u0980-\u09FF]/.test(msg)) return new Error(msg);
+  if (/function .* does not exist|schema cache/i.test(msg))
+    return new Error("সার্ভারের নতুন ব্যবস্থা এখনো চালু হয়নি (migration চালাতে হবে)।");
+  return new Error(fallback);
 }
 
 // Legal order status moves. Cancelled is terminal; delivered can only be
@@ -112,6 +97,19 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
       throw new Error("লেভেল ১ শতকরা ০-১০০ এর মধ্যে হতে হবে");
     if (out["max_levels"] !== undefined && (out["max_levels"] < 1 || out["max_levels"] > 8))
       throw new Error("সর্বোচ্চ ৮ লেভেল পর্যন্ত সমর্থিত");
+    if (
+      out["commission_every_order"] !== undefined &&
+      out["commission_every_order"] !== 0 &&
+      out["commission_every_order"] !== 1
+    )
+      throw new Error("প্রতি অর্ডারে কমিশন: ১ (হ্যাঁ) অথবা ০ (না) দিন");
+    // Sanity caps so a typo cannot promise absurd money; the owner's
+    // 100/80/50/20/20/20/20/30 = 340 rule itself stays editable (warning
+    // is returned by the handler when the total differs from 340).
+    for (const key of SETTING_KEYS) {
+      if (out[key] !== undefined && out[key] > 100000)
+        throw new Error(`${key} অস্বাভাবিক বড় — সংখ্যাটি যাচাই করুন`);
+    }
     return out;
   })
   .handler(async ({ data, context }) => {
@@ -120,7 +118,17 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
     const rows = Object.entries(data).map(([key, value]) => ({ key, value, updated_at: now }));
     const { error } = await context.supabase.from("commission_settings").upsert(rows);
     if (error) throw new Error(error.message);
-    return { ok: true };
+    const levelKeys = [
+      "level1_fixed", "level2_fixed", "level3_fixed", "level4_fixed",
+      "level5_fixed", "level6_fixed", "level7_fixed", "level8_fixed",
+    ];
+    let warning = "";
+    if (levelKeys.every((k) => data[k] !== undefined)) {
+      const total = levelKeys.reduce((sum, k) => sum + data[k]!, 0);
+      if (total !== 340)
+        warning = `সতর্কতা: ৮ লেভেলের মোট এখন ৳${total} (মালিকের নিয়ম ৳৩৪০ = ১০০/৮০/৫০/২০/২০/২০/২০/৩০)। ইচ্ছা করে বদলে থাকলে ঠিক আছে।`;
+    }
+    return { ok: true, warning };
   });
 
 export const getAdminData = createServerFn({ method: "GET" })
@@ -267,11 +275,19 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
     if (order.status === data.status) {
-      // Retry path: re-running "delivered" re-attempts commission payout
-      // (the DB function is idempotent and delivered-only).
+      // Retry/repair paths (both idempotent in the DB):
+      // delivered -> re-attempt commission payout;
+      // cancelled -> re-attempt commission reversal + stock restore +
+      // coupon release, each exactly once.
       if (data.status === "delivered") {
         const { error: rpcErr } = await supabaseAdmin.rpc("distribute_commissions", { _order_id: data.orderId });
-        if (rpcErr) throw new Error(rpcErr.message);
+        if (rpcErr) throw rpcError(rpcErr, "কমিশন দেওয়া যায়নি, আবার চেষ্টা করুন");
+      }
+      if (data.status === "cancelled") {
+        const { error: rpcErr } = await supabaseAdmin.rpc("reconcile_cancelled_order" as never, {
+          _order_id: data.orderId,
+        } as never);
+        if (rpcErr) throw rpcError(rpcErr, "বাতিলের মেরামত করা যায়নি, আবার চেষ্টা করুন");
       }
       return { ok: true };
     }
@@ -293,27 +309,19 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     if (!changed || changed.length === 0) throw new Error("অর্ডারের স্ট্যাটাস এরই মধ্যে বদলে গেছে, আবার দেখুন");
 
     if (data.status === "cancelled") {
-      // Delivered -> cancelled is a return: reverse every commission first.
-      // If reversal is unavailable (migration not run yet), put the status
-      // back and refuse, rather than letting the money leak.
-      if (order.status === "delivered") {
-        const { error: revErr } = await supabaseAdmin.rpc("reverse_commissions" as never, {
-          _order_id: data.orderId,
-        } as never);
-        if (revErr) {
-          await supabaseAdmin.from("orders").update({ status: "delivered" }).eq("id", data.orderId);
-          throw new Error("কমিশন ফেরতের ব্যবস্থা এখনো চালু হয়নি (migration চালাতে হবে): " + revErr.message);
-        }
-      }
-      // Restore stock exactly once (only the winning transition reaches here).
-      const { data: items } = await supabaseAdmin
-        .from("order_items")
-        .select("product_id, quantity")
-        .eq("order_id", order.id);
-      for (const it of items ?? []) {
-        if (!it.product_id) continue;
-        await changeStock(supabaseAdmin, it.product_id, it.quantity);
-      }
+      // Exactly-once repair in one DB call: commission reversal (when the
+      // order was delivered), stock restore and coupon release. If it
+      // fails, the order stays cancelled and the admin can press the
+      // retry button on the cancelled order — nothing is silently lost
+      // and nothing can be applied twice.
+      const { error: recErr } = await supabaseAdmin.rpc("reconcile_cancelled_order" as never, {
+        _order_id: data.orderId,
+      } as never);
+      if (recErr)
+        throw rpcError(
+          recErr,
+          "অর্ডার বাতিল হয়েছে, কিন্তু কমিশন/স্টক/কুপন ফেরত বাকি আছে — বাতিল অর্ডারে 'মেরামত আবার চেষ্টা' চাপুন",
+        );
     }
 
     await supabaseAdmin.from("order_status_history").insert({
@@ -339,7 +347,8 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
 
     if (data.status === "delivered") {
       const { error: rpcErr } = await supabaseAdmin.rpc("distribute_commissions", { _order_id: data.orderId });
-      if (rpcErr) throw new Error(rpcErr.message);
+      if (rpcErr)
+        throw rpcError(rpcErr, "অর্ডার ডেলিভারি হয়েছে, কিন্তু কমিশন দেওয়া বাকি আছে — 'কমিশন আবার চেষ্টা' চাপুন");
     }
     return { ok: true };
   });
@@ -477,47 +486,14 @@ export const processWithdrawal = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
-
-    const { data: wd, error } = await supabaseAdmin.from("withdrawals").select("*").eq("id", data.id).single();
-    if (error) throw new Error(error.message);
-    if (wd.status !== "pending") throw new Error("এই রিকোয়েস্টটি আগেই প্রসেস হয়েছে");
-
-    if (data.approve) {
-      const { data: profile } = await supabaseAdmin
-        .from("profiles")
-        .select("wallet_balance")
-        .eq("id", wd.user_id)
-        .single();
-      const balance = Number(profile?.wallet_balance ?? 0);
-      if (balance < Number(wd.amount)) throw new Error("ইউজারের পর্যাপ্ত ব্যালেন্স নেই");
-
-      await supabaseAdmin
-        .from("profiles")
-        .update({ wallet_balance: balance - Number(wd.amount) })
-        .eq("id", wd.user_id);
-      await supabaseAdmin.from("wallet_transactions").insert({
-        user_id: wd.user_id,
-        amount: -Number(wd.amount),
-        kind: "withdrawal",
-        description: `উত্তোলন (${wd.method} · ${wd.account_number})`,
-      });
-    }
-
-    const { error: uErr } = await supabaseAdmin
-      .from("withdrawals")
-      .update({ status: data.approve ? "approved" : "rejected", processed_at: new Date().toISOString() })
-      .eq("id", data.id);
-    if (uErr) throw new Error(uErr.message);
-
-    await supabaseAdmin.from("notifications").insert({
-      user_id: wd.user_id,
-      title: data.approve ? "উত্তোলন অনুমোদিত" : "উত্তোলন বাতিল",
-      body: data.approve
-        ? `৳${Number(wd.amount)} টাকা ${wd.method} (${wd.account_number}) এ পাঠানো হয়েছে।`
-        : data.note || `৳${Number(wd.amount)} টাকার উত্তোলন রিকোয়েস্ট বাতিল করা হয়েছে।`,
-      link: "/dashboard",
-    });
-
+    // One DB transaction: pending lock + conditional debit + ledger +
+    // status + notification. A double-click/second admin cannot double-pay.
+    const { error } = await supabaseAdmin.rpc("process_withdrawal" as never, {
+      _withdrawal_id: data.id,
+      _approve: data.approve,
+      _note: (data.note ?? "").trim().slice(0, 300),
+    } as never);
+    if (error) throw rpcError(error, "উত্তোলন প্রসেস করা যায়নি, আবার চেষ্টা করুন");
     return { ok: true };
   });
 
@@ -533,28 +509,13 @@ export const adjustWallet = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("wallet_balance")
-      .eq("id", data.userId)
-      .single();
-    const balance = Number(profile?.wallet_balance ?? 0);
-    const next = balance + data.amount;
-    if (next < 0) throw new Error("ব্যালেন্স ঋণাত্মক করা যাবে না");
-
-    await supabaseAdmin.from("profiles").update({ wallet_balance: next }).eq("id", data.userId);
-    await supabaseAdmin.from("wallet_transactions").insert({
-      user_id: data.userId,
-      amount: data.amount,
-      kind: "adjustment",
-      description: data.description,
-    });
-    await supabaseAdmin.from("notifications").insert({
-      user_id: data.userId,
-      title: "ওয়ালেট সমন্বয়",
-      body: `${data.amount > 0 ? "+" : ""}৳${data.amount} — ${data.description}`,
-      link: "/dashboard",
-    });
+    // Atomic: row lock + balance check + update + ledger + notification.
+    const { error } = await supabaseAdmin.rpc("adjust_wallet" as never, {
+      _user_id: data.userId,
+      _amount: data.amount,
+      _description: data.description,
+    } as never);
+    if (error) throw rpcError(error, "ওয়ালেট সমন্বয় করা যায়নি, আবার চেষ্টা করুন");
     return { ok: true };
   });
 

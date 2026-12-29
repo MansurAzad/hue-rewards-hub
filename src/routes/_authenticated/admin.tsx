@@ -423,6 +423,31 @@ function Orders({ data }: { data: AdminData }) {
                     </option>
                   ))}
                 </select>
+                {(o.status === "delivered" || o.status === "cancelled") && (
+                  <button
+                    disabled={busy === o.id}
+                    onClick={async () => {
+                      setBusy(o.id);
+                      setErr("");
+                      try {
+                        await setStatus({ data: { orderId: o.id, status: o.status } });
+                        await qc.invalidateQueries({ queryKey: ["admin"] });
+                      } catch (e2) {
+                        setErr(e2 instanceof Error ? e2.message : "আবার চেষ্টা করা যায়নি");
+                      } finally {
+                        setBusy("");
+                      }
+                    }}
+                    className="border border-line px-2 py-1 text-xs"
+                    title={
+                      o.status === "delivered"
+                        ? "কমিশন বাকি থাকলে আবার দেওয়ার চেষ্টা (দুবার যাবে না)"
+                        : "কমিশন/স্টক/কুপন ফেরত বাকি থাকলে মেরামত (দুবার হবে না)"
+                    }
+                  >
+                    {o.status === "delivered" ? "কমিশন আবার চেষ্টা" : "মেরামত আবার চেষ্টা"}
+                  </button>
+                )}
                 <button onClick={() => openOrder(o.id)} className="border border-line px-2 py-1 text-xs">
                   {openId === o.id ? "বন্ধ" : "বিস্তারিত"}
                 </button>
@@ -1438,10 +1463,13 @@ function Rules() {
           setMsg("");
           setErr("");
           try {
-            await update({
+            const res = await update({
               data: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)])),
             });
-            setMsg("নিয়ম সংরক্ষণ হয়েছে। নতুন অর্ডারে এই হিসাব প্রযোজ্য হবে।");
+            setMsg(
+              "নিয়ম সংরক্ষণ হয়েছে। নতুন অর্ডারে এই হিসাব প্রযোজ্য হবে।" +
+                (res.warning ? " " + res.warning : ""),
+            );
             await qc.invalidateQueries({ queryKey: ["commission-admin"] });
             await qc.invalidateQueries({ queryKey: ["commission-settings"] });
           } catch (e2) {

@@ -1,54 +1,29 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
 
 type CartLine = { id: string; quantity: number };
 
-async function settingsMap(supabase: SupabaseClient<Database>) {
-  const { data } = await supabase.from("commission_settings").select("*");
-  return (data ?? []).reduce(
-    (acc, row) => {
-      acc[row.key] = Number(row.value);
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
-}
+const SERVICE_KEY_MESSAGE =
+  "এই কাজের জন্য সার্ভারের গোপন service key লাগবে, যা এখনো বসানো হয়নি। Vercel-এ cartiva-mart project → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY বসিয়ে Redeploy করুন, তারপর আবার চেষ্টা করুন। Key chat-এ বা code-এ দেবেন না।";
 
-function setting(map: Record<string, number>, key: string, fallback: number) {
-  const v = map[key];
-  return Number.isFinite(v) ? (v as number) : fallback;
-}
-
-function computeDelivery(map: Record<string, number>, subtotal: number, insideDhaka: boolean) {
-  const freeMin = setting(map, "free_delivery_min", 0);
-  if (freeMin > 0 && subtotal >= freeMin) return 0;
-  return setting(map, insideDhaka ? "delivery_charge_dhaka" : "delivery_charge_outside", insideDhaka ? 60 : 120);
-}
-
-// Optimistic-lock stock change: only succeeds if stock is still the value we
-// read, so concurrent orders cannot oversell. Returns false when stock is
-// insufficient or the product is gone.
-async function changeStock(
-  supabaseAdmin: SupabaseClient<Database>,
-  productId: string,
-  delta: number,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: p } = await supabaseAdmin.from("products").select("stock").eq("id", productId).maybeSingle();
-    if (!p) return false;
-    const next = p.stock + delta;
-    if (next < 0) return false;
-    const { data: updated } = await supabaseAdmin
-      .from("products")
-      .update({ stock: next })
-      .eq("id", productId)
-      .eq("stock", p.stock)
-      .select("id");
-    if (updated && updated.length > 0) return true;
+async function adminClient() {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    void supabaseAdmin.from;
+    return supabaseAdmin;
+  } catch {
+    throw new Error(SERVICE_KEY_MESSAGE);
   }
-  return false;
+}
+
+// RPC errors from our money functions are already in Bangla; anything else
+// (missing function before migration, network) gets a plain Bangla message.
+function rpcError(error: { message: string } | null, fallback: string): Error {
+  const msg = error?.message ?? "";
+  if (/[\u0980-\u09FF]/.test(msg)) return new Error(msg);
+  if (/function .* does not exist|schema cache/i.test(msg))
+    return new Error("সার্ভারের নতুন ব্যবস্থা এখনো চালু হয়নি (migration চালাতে হবে)। কিছুক্ষণ পর আবার চেষ্টা করুন।");
+  return new Error(fallback);
 }
 
 /* ------------------------------- dashboard ------------------------------- */
@@ -198,10 +173,21 @@ export const cancelOrder = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!order) throw new Error("অর্ডারটি পাওয়া যায়নি");
+
+    const supabaseAdmin = await adminClient();
+
+    // Already cancelled: run the exactly-once repair (stock/coupon/commission)
+    // so a half-finished cancel can be retried safely.
+    if (order.status === "cancelled") {
+      const { error: recErr } = await supabaseAdmin.rpc("reconcile_cancelled_order" as never, {
+        _order_id: order.id,
+      } as never);
+      if (recErr) throw rpcError(recErr, "বাতিলের মেরামত করা যায়নি, আবার চেষ্টা করুন");
+      return { ok: true };
+    }
     if (order.status !== "pending") throw new Error("শুধু পেন্ডিং অর্ডার বাতিল করা যায়");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Conditional update: stock is restored only by the winning cancel.
+    // Conditional update: only the winning cancel proceeds to repair.
     const { data: changed, error: cErr } = await supabaseAdmin
       .from("orders")
       .update({ status: "cancelled", cancel_reason: data.reason, updated_at: new Date().toISOString() })
@@ -211,11 +197,11 @@ export const cancelOrder = createServerFn({ method: "POST" })
     if (cErr) throw new Error(cErr.message);
     if (!changed || changed.length === 0) throw new Error("শুধু পেন্ডিং অর্ডার বাতিল করা যায়");
 
-    const { data: items } = await supabaseAdmin.from("order_items").select("product_id, quantity").eq("order_id", order.id);
-    for (const it of items ?? []) {
-      if (!it.product_id) continue;
-      await changeStock(supabaseAdmin, it.product_id, it.quantity);
-    }
+    // Stock restore + coupon release, exactly once (retryable above).
+    const { error: recErr } = await supabaseAdmin.rpc("reconcile_cancelled_order" as never, {
+      _order_id: order.id,
+    } as never);
+    if (recErr) throw rpcError(recErr, "অর্ডার বাতিল হয়েছে, কিন্তু স্টক/কুপন ফেরত বাকি আছে — আবার বাতিল চাপুন");
 
     await supabaseAdmin.from("order_status_history").insert({
       order_id: order.id,
@@ -243,7 +229,10 @@ export const validateCoupon = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     if (!data.code) throw new Error("কুপন কোড দিন");
-    const { data: coupon, error } = await context.supabase
+    // Coupon codes are not readable by ordinary users anymore; validate
+    // server-side with the privileged client and return only the discount.
+    const supabaseAdmin = await adminClient();
+    const { data: coupon, error } = await supabaseAdmin
       .from("coupons")
       .select("*")
       .eq("code", data.code)
@@ -280,6 +269,7 @@ export const placeOrder = createServerFn({ method: "POST" })
       coupon?: string;
       insideDhaka?: boolean;
       saveAddress?: boolean;
+      idempotencyKey?: string;
     }) => {
       const name = data.name.trim();
       const phone = data.phone.trim();
@@ -288,6 +278,12 @@ export const placeOrder = createServerFn({ method: "POST" })
       if (!/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)");
       if (address.length < 8 || address.length > 500) throw new Error("সম্পূর্ণ ঠিকানা লিখুন");
       if (!Array.isArray(data.items) || data.items.length === 0) throw new Error("কার্ট খালি");
+      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      for (const line of data.items) {
+        if (!uuidRe.test(line.id ?? "")) throw new Error("কার্টের পণ্য সঠিক নয়");
+      }
+      const idempotencyKey =
+        data.idempotencyKey && uuidRe.test(data.idempotencyKey) ? data.idempotencyKey : null;
       return {
         name,
         phone,
@@ -297,142 +293,40 @@ export const placeOrder = createServerFn({ method: "POST" })
         coupon: (data.coupon ?? "").trim().toUpperCase().slice(0, 40),
         insideDhaka: data.insideDhaka !== false,
         saveAddress: data.saveAddress === true,
+        idempotencyKey,
       };
     },
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const supabaseAdmin = await adminClient();
 
-    // Aggregate duplicate lines for the same product before any stock check,
-    // so splitting one product across lines cannot oversell it.
-    const qtyById = new Map<string, number>();
-    for (const line of data.items) {
-      const qty = Math.floor(Number(line.quantity));
-      if (!line.id || !Number.isFinite(qty) || qty < 1) throw new Error("কার্টের পরিমাণ সঠিক নয়");
-      qtyById.set(line.id, (qtyById.get(line.id) ?? 0) + qty);
-    }
-    const cartLines = [...qtyById.entries()].map(([id, quantity]) => ({ id, quantity }));
-    const ids = cartLines.map((i) => i.id);
-    const { data: products, error: pErr } = await supabase
-      .from("products")
-      .select("id, name, price, stock")
-      .in("id", ids)
-      .eq("is_active", true);
-    if (pErr) throw new Error(pErr.message);
-    if (!products || products.length === 0) throw new Error("পণ্য পাওয়া যায়নি");
+    // One DB transaction: order + items + stock + coupon, idempotent on the
+    // client key — a double-click/retry returns the original order instead
+    // of creating a duplicate or reserving stock twice.
+    const { data: result, error } = await supabaseAdmin.rpc("place_order" as never, {
+      _user_id: userId,
+      _idempotency_key: data.idempotencyKey,
+      _name: data.name,
+      _phone: data.phone,
+      _address: data.address,
+      _note: data.note,
+      _inside_dhaka: data.insideDhaka,
+      _coupon_code: data.coupon,
+      _items: data.items.map((i) => ({ id: i.id, quantity: Math.floor(Number(i.quantity)) })),
+    } as never);
+    if (error) throw rpcError(error, "অর্ডার করা যায়নি, আবার চেষ্টা করুন");
 
-    const lines = cartLines.map((line) => {
-      const p = products.find((x) => x.id === line.id);
-      if (!p) throw new Error("কার্টের কোনো পণ্য এখন আর পাওয়া যাচ্ছে না");
-      const qty = Math.min(99, line.quantity);
-      if (p.stock < qty) throw new Error(`"${p.name}" এর পর্যাপ্ত স্টক নেই (বাকি ${p.stock})`);
-      return { product_id: p.id, product_name: p.name, unit_price: Number(p.price), quantity: qty };
-    });
-    if (lines.length === 0) throw new Error("পণ্য পাওয়া যায়নি");
-
-    const subtotal = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
-    const map = await settingsMap(supabase);
-    const delivery = computeDelivery(map, subtotal, data.insideDhaka);
-
-    let discount = 0;
-    let couponCode = "";
-    if (data.coupon) {
-      const { data: coupon } = await supabase.from("coupons").select("*").eq("code", data.coupon).maybeSingle();
-      const valid =
-        coupon &&
-        coupon.is_active &&
-        (!coupon.expires_at || new Date(coupon.expires_at) >= new Date()) &&
-        (coupon.max_uses === 0 || coupon.used_count < coupon.max_uses) &&
-        subtotal >= Number(coupon.min_order);
-      if (!valid) throw new Error("কুপনটি ব্যবহার করা যাচ্ছে না");
-      discount = Math.min(
-        coupon.discount_type === "percent"
-          ? Math.round(((subtotal * Number(coupon.value)) / 100) * 100) / 100
-          : Number(coupon.value),
-        subtotal,
-      );
-      couponCode = coupon.code;
-    }
-
-    const total = Math.max(0, subtotal + delivery - discount);
-
-    // Orders are written with the server's privileged client: customers have no direct
-    // write access to orders, so amounts used for rewards cannot be tampered with.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    // Reserve stock atomically (optimistic lock). If any line cannot be
-    // reserved, everything already reserved is put back.
-    const reserved: typeof lines = [];
-    for (const l of lines) {
-      const ok = await changeStock(supabaseAdmin, l.product_id, -l.quantity);
-      if (!ok) {
-        for (const r of reserved) await changeStock(supabaseAdmin, r.product_id, r.quantity);
-        throw new Error(`"${l.product_name}" এর পর্যাপ্ত স্টক নেই`);
-      }
-      reserved.push(l);
-    }
-    const releaseStock = async () => {
-      for (const r of reserved) await changeStock(supabaseAdmin, r.product_id, r.quantity);
+    const r = result as unknown as {
+      order_id: string;
+      total: number;
+      subtotal: number;
+      delivery: number;
+      discount: number;
+      duplicate: boolean;
     };
 
-    const { data: order, error: oErr } = await supabaseAdmin
-      .from("orders")
-      .insert({
-        user_id: userId,
-        customer_name: data.name,
-        phone: data.phone,
-        address: data.address,
-        subtotal,
-        delivery_charge: delivery,
-        discount,
-        coupon_code: couponCode,
-        note: data.note,
-        is_inside_dhaka: data.insideDhaka,
-        total,
-      })
-      .select("id, total")
-      .single();
-    if (oErr) {
-      await releaseStock();
-      throw new Error(oErr.message);
-    }
-
-    const { error: iErr } = await supabaseAdmin
-      .from("order_items")
-      .insert(lines.map((l) => ({ ...l, order_id: order.id })));
-    if (iErr) {
-      await supabaseAdmin.from("orders").delete().eq("id", order.id);
-      await releaseStock();
-      throw new Error(iErr.message);
-    }
-
-    if (couponCode) {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const { data: c } = await supabaseAdmin.from("coupons").select("used_count").eq("code", couponCode).maybeSingle();
-        if (!c) break;
-        const { data: bumped } = await supabaseAdmin
-          .from("coupons")
-          .update({ used_count: c.used_count + 1 })
-          .eq("code", couponCode)
-          .eq("used_count", c.used_count)
-          .select("code");
-        if (bumped && bumped.length > 0) break;
-      }
-    }
-    await supabaseAdmin.from("order_status_history").insert({
-      order_id: order.id,
-      status: "pending",
-      note: "অর্ডার গ্রহণ করা হয়েছে",
-      changed_by: userId,
-    });
-    await supabaseAdmin.from("notifications").insert({
-      user_id: userId,
-      title: "অর্ডার সফল হয়েছে",
-      body: `আপনার অর্ডার (৳${total}) গ্রহণ করা হয়েছে। শীঘ্রই কনফার্ম করা হবে।`,
-      link: `/orders/${order.id}`,
-    });
-
-    if (data.saveAddress) {
+    if (data.saveAddress && !r.duplicate) {
       await supabase.from("addresses").insert({
         user_id: userId,
         label: "ডেলিভারি",
@@ -443,7 +337,14 @@ export const placeOrder = createServerFn({ method: "POST" })
       });
     }
 
-    return { orderId: order.id, total: Number(order.total), subtotal, delivery, discount };
+    return {
+      orderId: r.order_id,
+      total: Number(r.total),
+      subtotal: Number(r.subtotal),
+      delivery: Number(r.delivery),
+      discount: Number(r.discount),
+      duplicate: r.duplicate === true,
+    };
   });
 
 /* ------------------------------- withdrawals ------------------------------ */
@@ -459,29 +360,16 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
     return { amount, method: data.method, account_number: account };
   })
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-
-    const [{ data: profile }, map] = await Promise.all([
-      supabase.from("profiles").select("wallet_balance, is_active").eq("id", userId).maybeSingle(),
-      settingsMap(supabase),
-    ]);
-    if (!profile?.is_active) throw new Error("অ্যাকাউন্ট অ্যাক্টিভ হওয়ার পর উত্তোলন করা যাবে");
-
-    const minWithdrawal = setting(map, "withdrawal_min", 100);
-    if (data.amount < minWithdrawal) throw new Error(`সর্বনিম্ন ${minWithdrawal} টাকা উত্তোলন করা যাবে`);
-
-    const balance = Number(profile.wallet_balance ?? 0);
-    const { data: pending } = await supabase
-      .from("withdrawals")
-      .select("amount")
-      .eq("user_id", userId)
-      .eq("status", "pending");
-    const held = (pending ?? []).reduce((s, w) => s + Number(w.amount), 0);
-    if (data.amount > balance - held) throw new Error("পর্যাপ্ত ব্যালেন্স নেই");
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.from("withdrawals").insert({ user_id: userId, ...data });
-    if (error) throw new Error(error.message);
+    // Atomic in the DB: profile row lock + active/minimum/balance-minus-
+    // pending checks + duplicate guard + insert, in one transaction.
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("request_withdrawal" as never, {
+      _user_id: context.userId,
+      _amount: data.amount,
+      _method: data.method,
+      _account_number: data.account_number,
+    } as never);
+    if (error) throw rpcError(error, "উত্তোলন রিকোয়েস্ট করা যায়নি, আবার চেষ্টা করুন");
     return { ok: true };
   });
 
@@ -670,7 +558,10 @@ export const submitReview = createServerFn({ method: "POST" })
 
     const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle();
 
-    const { error } = await supabase.from("product_reviews").upsert(
+    // Direct client INSERT/UPDATE on reviews is revoked (fake reviews);
+    // write server-side only after the delivered-order check above.
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("product_reviews").upsert(
       {
         product_id: data.productId,
         user_id: userId,
