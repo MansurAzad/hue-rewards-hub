@@ -91,7 +91,11 @@ const RULE_FIELDS: { key: string; label: string; hint?: string }[] = [
 function AdminPanel() {
   const [tab, setTab] = useState<TabKey>("overview");
   const fetchAdmin = useServerFn(getAdminData);
-  const { data, isLoading, error } = useQuery({ queryKey: ["admin"], queryFn: () => fetchAdmin() });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["admin"],
+    queryFn: () => fetchAdmin(),
+    retry: 1,
+  });
 
   return (
     <div className="min-h-screen bg-ink">
@@ -120,9 +124,20 @@ function AdminPanel() {
           ))}
         </div>
 
-        {error ? (
-          <div className="panel-card p-8 text-destructive">
-            এই পেজ দেখার অনুমতি নেই বা ডেটা লোড করা যায়নি।
+        {tab === "rules" ? (
+          <Rules />
+        ) : error ? (
+          <div className="panel-card space-y-3 p-8">
+            <p className="text-destructive">ডেটা লোড করা যায়নি।</p>
+            <p className="text-sm text-muted-foreground">
+              {error.message === "Forbidden" ? "এই পেজ দেখার অনুমতি নেই।" : error.message}
+            </p>
+            <button
+              onClick={() => refetch()}
+              className="border border-line px-4 py-2 text-sm text-foreground"
+            >
+              আবার চেষ্টা করুন
+            </button>
           </div>
         ) : isLoading || !data ? (
           <p className="text-muted-foreground">লোড হচ্ছে...</p>
@@ -137,7 +152,6 @@ function AdminPanel() {
             {tab === "withdrawals" && <Withdrawals data={data} />}
             {tab === "reports" && <Reports data={data} />}
             {tab === "notify" && <Notify data={data} />}
-            {tab === "rules" && <Rules />}
           </>
         )}
       </main>
@@ -284,6 +298,8 @@ function Orders({ data }: { data: AdminData }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof getAdminOrderDetail>> | null>(null);
   const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [detailErr, setDetailErr] = useState("");
   const perPage = 20;
 
   const filtered = useMemo(() => {
@@ -298,15 +314,25 @@ function Orders({ data }: { data: AdminData }) {
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
   const view = filtered.slice(page * perPage, page * perPage + perPage);
 
+  async function loadDetail(id: string) {
+    setDetail(null);
+    setDetailErr("");
+    try {
+      setDetail(await fetchDetail({ data: { id } }));
+    } catch (e2) {
+      setDetailErr(e2 instanceof Error ? e2.message : "বিস্তারিত লোড করা যায়নি");
+    }
+  }
+
   async function openOrder(id: string) {
     if (openId === id) {
       setOpenId(null);
       setDetail(null);
+      setDetailErr("");
       return;
     }
     setOpenId(id);
-    setDetail(null);
-    setDetail(await fetchDetail({ data: { id } }));
+    await loadDetail(id);
   }
 
   return (
@@ -357,6 +383,7 @@ function Orders({ data }: { data: AdminData }) {
         </select>
       </div>
 
+      {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
       <div className="space-y-2">
         {view.length === 0 && <p className="text-sm text-muted-foreground">কোনো অর্ডার পাওয়া যায়নি।</p>}
         {view.map((o) => (
@@ -378,9 +405,12 @@ function Orders({ data }: { data: AdminData }) {
                   disabled={busy === o.id}
                   onChange={async (e) => {
                     setBusy(o.id);
+                    setErr("");
                     try {
                       await setStatus({ data: { orderId: o.id, status: e.target.value } });
                       await qc.invalidateQueries({ queryKey: ["admin"] });
+                    } catch (e2) {
+                      setErr(e2 instanceof Error ? e2.message : "স্ট্যাটাস বদলানো যায়নি");
                     } finally {
                       setBusy("");
                     }
@@ -401,7 +431,17 @@ function Orders({ data }: { data: AdminData }) {
 
             {openId === o.id && (
               <div className="mt-3 border-t border-line pt-3 text-sm">
-                {!detail ? (
+                {detailErr ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-destructive">{detailErr}</p>
+                    <button
+                      onClick={() => loadDetail(o.id)}
+                      className="border border-line px-3 py-1 text-xs"
+                    >
+                      আবার চেষ্টা করুন
+                    </button>
+                  </div>
+                ) : !detail ? (
                   <p className="text-muted-foreground">লোড হচ্ছে...</p>
                 ) : (
                   <div className="grid gap-4 md:grid-cols-2">
@@ -649,6 +689,7 @@ function Products({ data }: { data: AdminData }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
           <Table
             head={["পণ্য", "দাম", "স্টক", "স্ট্যাটাস", ""]}
             rows={list.map((p) => [
@@ -682,9 +723,14 @@ function Products({ data }: { data: AdminData }) {
                 </button>
                 <button
                   onClick={async () => {
-                    await remove({ data: { id: p.id } });
-                    await qc.invalidateQueries({ queryKey: ["admin"] });
-                    await qc.invalidateQueries({ queryKey: ["products"] });
+                    setErr("");
+                    try {
+                      await remove({ data: { id: p.id } });
+                      await qc.invalidateQueries({ queryKey: ["admin"] });
+                      await qc.invalidateQueries({ queryKey: ["products"] });
+                    } catch (e2) {
+                      setErr(e2 instanceof Error ? e2.message : "পণ্য নিষ্ক্রিয় করা যায়নি");
+                    }
                   }}
                   className="text-xs text-destructive"
                 >
@@ -705,6 +751,7 @@ function Stock({ data }: { data: AdminData }) {
   const qc = useQueryClient();
   const adjust = useServerFn(adjustStock);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [err, setErr] = useState("");
 
   const sorted = [...data.products].sort((a, b) => a.stock - b.stock);
 
@@ -718,6 +765,7 @@ function Stock({ data }: { data: AdminData }) {
         />
       }
     >
+      {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
       <Table
         head={["পণ্য", "বর্তমান স্টক", "নতুন স্টক", ""]}
         rows={sorted.map((p) => [
@@ -735,10 +783,15 @@ function Stock({ data }: { data: AdminData }) {
               if (raw === undefined || raw === "") return;
               const stock = Number(raw);
               if (!Number.isFinite(stock) || stock < 0) return;
-              await adjust({ data: { id: p.id, stock } });
-              setValues({ ...values, [p.id]: "" });
-              await qc.invalidateQueries({ queryKey: ["admin"] });
-              await qc.invalidateQueries({ queryKey: ["products"] });
+              setErr("");
+              try {
+                await adjust({ data: { id: p.id, stock } });
+                setValues({ ...values, [p.id]: "" });
+                await qc.invalidateQueries({ queryKey: ["admin"] });
+                await qc.invalidateQueries({ queryKey: ["products"] });
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "স্টক বদলানো যায়নি");
+              }
             }}
             className="border border-line px-3 py-1 text-xs"
           >
@@ -867,6 +920,7 @@ function Coupons({ data }: { data: AdminData }) {
 
       <div className="lg:col-span-3">
         <Section title={`কুপন (${data.coupons.length})`}>
+          {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
           <Table
             head={["কোড", "ছাড়", "সর্বনিম্ন", "ব্যবহার", "মেয়াদ", "স্ট্যাটাস", ""]}
             rows={data.coupons.map((c) => [
@@ -896,8 +950,13 @@ function Coupons({ data }: { data: AdminData }) {
                 </button>
                 <button
                   onClick={async () => {
-                    await remove({ data: { id: c.id } });
-                    await qc.invalidateQueries({ queryKey: ["admin"] });
+                    setErr("");
+                    try {
+                      await remove({ data: { id: c.id } });
+                      await qc.invalidateQueries({ queryKey: ["admin"] });
+                    } catch (e2) {
+                      setErr(e2 instanceof Error ? e2.message : "কুপন বন্ধ করা যায়নি");
+                    }
                   }}
                   className="text-xs text-destructive"
                 >
@@ -999,8 +1058,13 @@ function Users({ data }: { data: AdminData }) {
           <span className="flex flex-wrap gap-2">
             <button
               onClick={async () => {
-                await setActive({ data: { userId: u.id, isActive: !u.is_active } });
-                await qc.invalidateQueries({ queryKey: ["admin"] });
+                setErr("");
+                try {
+                  await setActive({ data: { userId: u.id, isActive: !u.is_active } });
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "স্ট্যাটাস বদলানো যায়নি");
+                }
               }}
               className="text-xs text-brand"
             >
@@ -1109,8 +1173,13 @@ function Withdrawals({ data }: { data: AdminData }) {
               </button>
               <button
                 onClick={async () => {
-                  await process({ data: { id: w.id, approve: false } });
-                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                  setErr("");
+                  try {
+                    await process({ data: { id: w.id, approve: false } });
+                    await qc.invalidateQueries({ queryKey: ["admin"] });
+                  } catch (e2) {
+                    setErr(e2 instanceof Error ? e2.message : "প্রসেস করা যায়নি");
+                  }
                 }}
                 className="text-xs text-destructive"
               >
@@ -1332,7 +1401,11 @@ function Rules() {
   const qc = useQueryClient();
   const fetchSettings = useServerFn(getCommissionSettings);
   const update = useServerFn(updateCommissionSettings);
-  const { data, isLoading } = useQuery({ queryKey: ["commission-admin"], queryFn: () => fetchSettings() });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["commission-admin"],
+    queryFn: () => fetchSettings(),
+    retry: 1,
+  });
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -1343,6 +1416,18 @@ function Rules() {
       ? Object.fromEntries(RULE_FIELDS.map((f) => [f.key, String(data[f.key] ?? 0)]))
       : null);
 
+  if (error)
+    return (
+      <div className="panel-card space-y-3 p-8">
+        <p className="text-destructive">নিয়ম লোড করা যায়নি।</p>
+        <p className="text-sm text-muted-foreground">
+          {error.message === "Forbidden" ? "এই পেজ দেখার অনুমতি নেই।" : error.message}
+        </p>
+        <button onClick={() => refetch()} className="border border-line px-4 py-2 text-sm text-foreground">
+          আবার চেষ্টা করুন
+        </button>
+      </div>
+    );
   if (isLoading || !values) return <p className="text-muted-foreground">লোড হচ্ছে...</p>;
 
   return (

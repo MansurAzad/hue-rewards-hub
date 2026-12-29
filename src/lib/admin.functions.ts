@@ -9,6 +9,27 @@ async function assertAdmin(supabase: SupabaseClient<Database>, userId: string) {
   if (!data) throw new Error("Forbidden");
 }
 
+// Reads in the admin panel run with the admin's own JWT under RLS
+// (admin-read policies, migration 20261229040000), so every section loads
+// even when the hosting env has no service key. Writes and money moves
+// still need the service-role client; when the key is missing, say so in
+// plain Bangla instead of leaving the panel on "loading" or showing a raw
+// English env error.
+const SERVICE_KEY_MESSAGE =
+  "এই কাজের জন্য সার্ভারের গোপন service key লাগবে, যা এখনো বসানো হয়নি। Vercel-এ cartiva-mart project → Settings → Environment Variables-এ SUPABASE_SERVICE_ROLE_KEY বসিয়ে Redeploy করুন, তারপর আবার চেষ্টা করুন। Key chat-এ বা code-এ দেবেন না।";
+
+async function adminClient() {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // The proxy creates the client on first property access; touch it here
+    // so a missing key throws inside this try, not later in the handler.
+    void supabaseAdmin.from;
+    return supabaseAdmin;
+  } catch {
+    throw new Error(SERVICE_KEY_MESSAGE);
+  }
+}
+
 // Optimistic-lock stock change: only succeeds if stock is still the value we
 // read, so concurrent orders/cancels cannot oversell or double-restore.
 async function changeStock(
@@ -106,8 +127,25 @@ export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabase = context.supabase;
 
+    const results = await Promise.all([
+      supabase.from("products").select("*").order("created_at", { ascending: false }),
+      supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
+      supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(1000),
+      supabase.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(500),
+      supabase.from("wallet_transactions").select("*").order("created_at", { ascending: false }).limit(1000),
+      supabase.from("coupons").select("*").order("created_at", { ascending: false }),
+      supabase.from("order_items").select("*").limit(3000),
+      supabase
+        .from("product_reviews")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      supabase.from("user_roles").select("user_id, role"),
+    ]);
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error("অ্যাডমিন ডেটা লোড করা যায়নি: " + failed.error.message);
     const [
       { data: products },
       { data: orders },
@@ -118,21 +156,7 @@ export const getAdminData = createServerFn({ method: "GET" })
       { data: items },
       { data: reviews },
       { data: roles },
-    ] = await Promise.all([
-      supabaseAdmin.from("products").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
-      supabaseAdmin.from("profiles").select("*").order("created_at", { ascending: false }).limit(1000),
-      supabaseAdmin.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(500),
-      supabaseAdmin.from("wallet_transactions").select("*").order("created_at", { ascending: false }).limit(1000),
-      supabaseAdmin.from("coupons").select("*").order("created_at", { ascending: false }),
-      supabaseAdmin.from("order_items").select("*").limit(3000),
-      supabaseAdmin
-        .from("product_reviews")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(200),
-      supabaseAdmin.from("user_roles").select("user_id, role"),
-    ]);
+    ] = results;
 
     const orderList = orders ?? [];
     const itemList = items ?? [];
@@ -208,16 +232,19 @@ export const getAdminOrderDetail = createServerFn({ method: "GET" })
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: order }, { data: items }, { data: history }] = await Promise.all([
-      supabaseAdmin.from("orders").select("*").eq("id", data.id).maybeSingle(),
-      supabaseAdmin.from("order_items").select("*").eq("order_id", data.id),
-      supabaseAdmin
+    const supabase = context.supabase;
+    const results = await Promise.all([
+      supabase.from("orders").select("*").eq("id", data.id).maybeSingle(),
+      supabase.from("order_items").select("*").eq("order_id", data.id),
+      supabase
         .from("order_status_history")
         .select("*")
         .eq("order_id", data.id)
         .order("created_at", { ascending: true }),
     ]);
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw new Error("অর্ডারের বিস্তারিত লোড করা যায়নি: " + failed.error.message);
+    const [{ data: order }, { data: items }, { data: history }] = results;
     if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
     return { order, items: items ?? [], history: history ?? [] };
   });
@@ -231,7 +258,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
 
     const { data: order } = await supabaseAdmin
       .from("orders")
@@ -339,7 +366,7 @@ export const saveProduct = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const row = {
       name: data.name.trim(),
       description: data.description.trim(),
@@ -364,7 +391,7 @@ export const deleteProduct = createServerFn({ method: "POST" })
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("products").update({ is_active: false }).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -379,7 +406,7 @@ export const adjustStock = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("products").update({ stock: data.stock }).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -415,7 +442,7 @@ export const saveCoupon = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const row = {
       code: data.code,
       discount_type: data.discount_type,
@@ -438,7 +465,7 @@ export const deleteCoupon = createServerFn({ method: "POST" })
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("coupons").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -449,7 +476,7 @@ export const processWithdrawal = createServerFn({ method: "POST" })
   .inputValidator((data: { id: string; approve: boolean; note?: string }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
 
     const { data: wd, error } = await supabaseAdmin.from("withdrawals").select("*").eq("id", data.id).single();
     if (error) throw new Error(error.message);
@@ -505,7 +532,7 @@ export const adjustWallet = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const { data: profile } = await supabaseAdmin
       .from("profiles")
       .select("wallet_balance")
@@ -536,7 +563,7 @@ export const setUserActive = createServerFn({ method: "POST" })
   .inputValidator((data: { userId: string; isActive: boolean }) => data)
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("profiles").update({ is_active: data.isActive }).eq("id", data.userId);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -548,7 +575,7 @@ export const setUserRole = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     if (data.userId === context.userId && !data.makeAdmin) throw new Error("নিজের অ্যাডমিন অধিকার সরানো যাবে না");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     if (data.makeAdmin) {
       const { error } = await supabaseAdmin
         .from("user_roles")
@@ -576,7 +603,7 @@ export const sendNotification = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await adminClient();
     let targets: string[] = [];
     if (data.userId) {
       targets = [data.userId];
