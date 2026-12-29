@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useSuspenseQuery, queryOptions, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
@@ -54,6 +54,17 @@ function Checkout() {
   const [couponErr, setCouponErr] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Idempotency key: one per checkout attempt set. A double-click or a
+  // retry after a network failure reuses it, so the server returns the
+  // original order instead of creating a duplicate. Regenerated whenever
+  // the cart/coupon changes, and after a successful order.
+  const idempotencyKey = useRef<string>(crypto.randomUUID());
+  const cartSignature = items.map((i) => `${i.id}:${i.quantity}`).join(",") + "|" + (coupon?.code ?? "");
+  const lastSignature = useRef(cartSignature);
+  if (lastSignature.current !== cartSignature) {
+    lastSignature.current = cartSignature;
+    idempotencyKey.current = crypto.randomUUID();
+  }
   const [done, setDone] = useState<string | null>(null);
 
   const delivery = deliveryCharge(settings, subtotal, insideDhaka);
@@ -98,9 +109,11 @@ function Checkout() {
           insideDhaka,
           saveAddress: saveAddr,
           coupon: coupon?.code ?? "",
+          idempotencyKey: idempotencyKey.current,
           items: items.map((i) => ({ id: i.id, quantity: i.quantity })),
         },
       });
+      idempotencyKey.current = crypto.randomUUID();
       clear();
       await qc.invalidateQueries({ queryKey: ["dashboard"] });
       await qc.invalidateQueries({ queryKey: ["notifications"] });

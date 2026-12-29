@@ -242,9 +242,12 @@ export type Database = {
           customer_name: string
           delivery_charge: number
           discount: number
+          coupon_released: boolean
           id: string
+          idempotency_key: string | null
           is_inside_dhaka: boolean
           note: string
+          stock_restored: boolean
           phone: string
           status: string
           subtotal: number
@@ -262,10 +265,13 @@ export type Database = {
           customer_name: string
           delivery_charge?: number
           discount?: number
+          coupon_released?: boolean
           id?: string
+          idempotency_key?: string | null
           is_inside_dhaka?: boolean
           note?: string
           phone: string
+          stock_restored?: boolean
           status?: string
           subtotal?: number
           total: number
@@ -281,10 +287,13 @@ export type Database = {
           customer_name?: string
           delivery_charge?: number
           discount?: number
+          coupon_released?: boolean
           id?: string
+          idempotency_key?: string | null
           is_inside_dhaka?: boolean
           note?: string
           phone?: string
+          stock_restored?: boolean
           status?: string
           subtotal?: number
           total?: number
@@ -572,7 +581,46 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      adjust_wallet: {
+        Args: { _amount: number; _description: string; _user_id: string }
+        Returns: number
+      }
       distribute_commissions: {
+        Args: { _order_id: string }
+        Returns: undefined
+      }
+      place_order: {
+        Args: {
+          _address: string
+          _coupon_code: string
+          _idempotency_key: string | null
+          _inside_dhaka: boolean
+          _items: Json
+          _name: string
+          _note: string
+          _phone: string
+          _user_id: string
+        }
+        Returns: Json
+      }
+      process_withdrawal: {
+        Args: { _approve: boolean; _note?: string; _withdrawal_id: string }
+        Returns: Json
+      }
+      reconcile_cancelled_order: {
+        Args: { _order_id: string }
+        Returns: Json
+      }
+      request_withdrawal: {
+        Args: {
+          _account_number: string
+          _amount: number
+          _method: string
+          _user_id: string
+        }
+        Returns: string
+      }
+      reverse_commissions: {
         Args: { _order_id: string }
         Returns: undefined
       }
