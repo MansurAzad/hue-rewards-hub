@@ -648,6 +648,40 @@ function Products({ data }: { data: AdminData }) {
     `${p.name} ${p.category}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
 
+  async function uploadImage(file: File) {
+    if (!file.type.startsWith("image/")) {
+      setErr("শুধু ছবির ফাইল (JPG/PNG/WebP) দেওয়া যাবে।");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErr("ছবি সর্বোচ্চ ৫ MB হতে পারবে।");
+      return;
+    }
+    setBusy("upload");
+    setErr("");
+    setMsg("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+      const { error } = await supabase.storage
+        .from("product-images")
+        .upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error(error.message);
+      const { data: pub } = supabase.storage.from("product-images").getPublicUrl(path);
+      setForm((f) => ({ ...f, image_url: pub.publicUrl }));
+      setMsg("ছবি আপলোড হয়েছে। এখন পণ্যটি সেভ করুন।");
+    } catch (e2) {
+      setErr(
+        "ছবি আপলোড করা যায়নি: " +
+          (e2 instanceof Error ? e2.message : "আবার চেষ্টা করুন") +
+          " (ছবির লিংক সরাসরি বসিয়েও সেভ করা যাবে।)",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -726,6 +760,21 @@ function Products({ data }: { data: AdminData }) {
               maxLength={1000}
               onChange={(e) => setForm({ ...form, image_url: e.target.value })}
             />
+            <label className="block text-[11px] uppercase text-muted-foreground">
+              অথবা ছবি আপলোড করুন (সর্বোচ্চ ৫ MB)
+            </label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              disabled={busy === "upload"}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void uploadImage(f);
+                e.target.value = "";
+              }}
+              className="w-full border border-line bg-ink px-3 py-2 text-sm text-muted-foreground disabled:opacity-40"
+            />
+            {busy === "upload" && <p className="text-sm text-accent">ছবি আপলোড হচ্ছে, অপেক্ষা করুন...</p>}
             {form.image_url ? (
               <img
                 src={form.image_url}
@@ -1662,7 +1711,6 @@ function Rules() {
           setMsg("");
           setErr("");
           try {
-            const res = await send
             const res = await update({
               data: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)])),
             });
