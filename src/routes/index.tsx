@@ -33,8 +33,12 @@ export const Route = createFileRoute("/")({
         content: "অর্ডার করুন, ডেলিভারিতে টাকা দিন এবং রেফারেল থেকে আয় করুন।",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://www.cartivamartbd.com/" },
+      { property: "og:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
     ],
+    links: [{ rel: "canonical", href: "https://www.cartivamartbd.com/" }],
   }),
   loader: ({ context }) =>
     Promise.all([
@@ -256,7 +260,7 @@ function ProductCard({
     <div className="panel-card group transition hover:border-brand/60">
       <Link to="/product/$id" params={{ id: p.id }} className="relative block">
         <img
-          src={p.image_url || "/images/p1.jpg"}
+          src={p.image_url || "/images/placeholder.svg"}
           alt={p.name}
           loading="lazy"
           decoding="async"

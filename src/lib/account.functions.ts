@@ -352,9 +352,11 @@ export const placeOrder = createServerFn({ method: "POST" })
 export const requestWithdrawal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { amount: number; method: string; account_number: string }) => {
-    const amount = Number(data.amount);
+    // Round to paisa so float dust (e.g. 100.005) can never create a
+    // fractional-taka withdrawal the wallet math does not expect.
+    const amount = Math.round(Number(data.amount) * 100) / 100;
     const account = data.account_number.trim();
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("সঠিক পরিমাণ দিন");
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) throw new Error("সঠিক পরিমাণ দিন");
     if (!["bkash", "nagad", "rocket"].includes(data.method)) throw new Error("পেমেন্ট মাধ্যম নির্বাচন করুন");
     if (!/^01[3-9]\d{8}$/.test(account)) throw new Error("সঠিক অ্যাকাউন্ট নম্বর দিন");
     return { amount, method: data.method, account_number: account };
@@ -382,7 +384,18 @@ export const updateProfile = createServerFn({ method: "POST" })
     const phone = data.phone.trim();
     if (full_name.length < 2 || full_name.length > 100) throw new Error("নাম সঠিকভাবে লিখুন");
     if (phone && !/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
-    return { full_name, phone, avatar_url: (data.avatar_url ?? "").trim().slice(0, 500) };
+    const avatar_url = (data.avatar_url ?? "").trim();
+    if (avatar_url.length > 1000) throw new Error("ছবির লিংক অনেক বড়");
+    if (avatar_url && !(avatar_url.startsWith("/") && !avatar_url.startsWith("//"))) {
+      let ok = false;
+      try {
+        ok = new URL(avatar_url).protocol === "https:";
+      } catch {
+        ok = false;
+      }
+      if (!ok) throw new Error("ছবির লিংক https:// দিয়ে শুরু হতে হবে");
+    }
+    return { full_name, phone, avatar_url };
   })
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("profiles").update(data).eq("id", context.userId);
@@ -418,10 +431,17 @@ export const saveAddress = createServerFn({ method: "POST" })
       is_inside_dhaka: boolean;
       is_default: boolean;
     }) => {
-      if (data.full_name.trim().length < 2) throw new Error("নাম লিখুন");
-      if (!/^01[3-9]\d{8}$/.test(data.phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন");
-      if (data.address.trim().length < 8) throw new Error("সম্পূর্ণ ঠিকানা লিখুন");
-      return data;
+      const label = (data.label ?? "").trim();
+      const full_name = data.full_name.trim();
+      const phone = data.phone.trim();
+      const address = data.address.trim();
+      const city = (data.city ?? "").trim();
+      if (label.length > 50) throw new Error("ঠিকানার নাম সর্বোচ্চ ৫০ অক্ষর হতে পারবে");
+      if (full_name.length < 2 || full_name.length > 100) throw new Error("নাম সঠিকভাবে লিখুন");
+      if (!/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
+      if (address.length < 8 || address.length > 500) throw new Error("সম্পূর্ণ ঠিকানা লিখুন (সর্বোচ্চ ৫০০ অক্ষর)");
+      if (city.length > 100) throw new Error("শহরের নাম সর্বোচ্চ ১০০ অক্ষর হতে পারবে");
+      return { ...data, label, full_name, phone, address, city };
     },
   )
   .handler(async ({ data, context }) => {

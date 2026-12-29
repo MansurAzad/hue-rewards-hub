@@ -2,6 +2,82 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import {
+  FALLBACK_SUPABASE_PUBLISHABLE_KEY,
+  FALLBACK_SUPABASE_URL,
+} from "./integrations/supabase/public-config";
+
+// Security headers on every response. CSP allows exactly what the site
+// uses: same-origin scripts (plus inline hydration), Google Fonts, product
+// images over https (admin may paste an external image link), and Supabase
+// REST/realtime. Framing is denied so the shop/admin cannot be clickjacked.
+const SECURITY_HEADERS: Record<string, string> = {
+  "content-security-policy": [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; "),
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+
+function withSecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+const SITE_URL = "https://www.cartivamartbd.com";
+
+function xmlEscape(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// /sitemap.xml — home + every active product, read with the publishable
+// key under RLS (products are public-read). Served here so it always
+// reflects the live catalogue without a rebuild.
+async function sitemapResponse(): Promise<Response> {
+  const base = process.env["SUPABASE_URL"] || FALLBACK_SUPABASE_URL;
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || FALLBACK_SUPABASE_PUBLISHABLE_KEY;
+  let urls = [`  <url><loc>${SITE_URL}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`];
+  try {
+    const res = await fetch(
+      `${base}/rest/v1/products?select=id,updated_at&is_active=eq.true&order=created_at.asc&limit=1000`,
+      { headers: { apikey: key } },
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as { id: string; updated_at?: string }[];
+      urls = urls.concat(
+        rows.map((r) => {
+          const lastmod = r.updated_at ? `<lastmod>${xmlEscape(r.updated_at.slice(0, 10))}</lastmod>` : "";
+          return `  <url><loc>${SITE_URL}/product/${xmlEscape(r.id)}</loc>${lastmod}<changefreq>weekly</changefreq></url>`;
+        }),
+      );
+    }
+  } catch {
+    // Sitemap still serves the home URL if the catalogue read fails.
+  }
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+  return new Response(body, {
+    headers: {
+      "content-type": "application/xml; charset=utf-8",
+      "cache-control": "public, max-age=3600",
+    },
+  });
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -47,15 +123,19 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      if (new URL(request.url).pathname === "/sitemap.xml")
+        return withSecurityHeaders(await sitemapResponse());
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return withSecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      );
     }
   },
 };
