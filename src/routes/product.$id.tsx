@@ -18,68 +18,15 @@ const productQuery = (id: string) =>
     staleTime: 120_000,
   });
 
-const SITE_URL = "https://www.cartivamartbd.com";
-
-function absoluteImage(url: string) {
-  if (!url) return SITE_URL + "/images/placeholder.svg";
-  return url.startsWith("http") ? url : SITE_URL + url;
-}
-
 export const Route = createFileRoute("/product/$id")({
-  head: ({ loaderData: product }) => {
-    if (!product)
-      return {
-        meta: [
-          { title: "পণ্যের বিস্তারিত — Cartiva Mart" },
-          { name: "description", content: "পণ্যের দাম, বিবরণ, রিভিউ দেখুন এবং ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
-        ],
-      };
-    const url = `${SITE_URL}/product/${product.id}`;
-    const image = absoluteImage(product.image_url);
-    const description = (product.description || "").trim().slice(0, 160) ||
-      `${product.name} — ${taka(product.price)} টাকায় ক্যাশ অন ডেলিভারিতে অর্ডার করুন।`;
-    const title = `${product.name} — ${taka(product.price)} | Cartiva Mart`;
-    const jsonLd: Record<string, unknown> = {
-      "@context": "https://schema.org",
-      "@type": "Product",
-      name: product.name,
-      description,
-      image: [image],
-      category: product.category,
-      offers: {
-        "@type": "Offer",
-        url,
-        priceCurrency: "BDT",
-        price: Number(product.price),
-        availability:
-          product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      },
-    };
-    if (product.review_count > 0) {
-      jsonLd.aggregateRating = {
-        "@type": "AggregateRating",
-        ratingValue: product.rating,
-        reviewCount: product.review_count,
-      };
-    }
-    return {
-      meta: [
-        { title },
-        { name: "description", content: description },
-        { property: "og:title", content: title },
-        { property: "og:description", content: description },
-        { property: "og:type", content: "product" },
-        { property: "og:url", content: url },
-        { property: "og:image", content: image },
-        { name: "twitter:card", content: "summary_large_image" },
-        { name: "twitter:title", content: title },
-        { name: "twitter:description", content: description },
-        { name: "twitter:image", content: image },
-      ],
-      links: [{ rel: "canonical", href: url }],
-      scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd) }],
-    };
-  },
+  head: () => ({
+    meta: [
+      { title: "পণ্যের বিস্তারিত — Cartiva Mart" },
+      { name: "description", content: "পণ্যের দাম, বিবরণ, রিভিউ দেখুন এবং ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
+      { property: "og:title", content: "পণ্যের বিস্তারিত — Cartiva Mart" },
+      { property: "og:description", content: "রিভিউ দেখে ক্যাশ অন ডেলিভারিতে অর্ডার করুন।" },
+    ],
+  }),
   loader: async ({ context, params }) => {
     const product = await context.queryClient.ensureQueryData(productQuery(params.id));
     if (!product) throw notFound();
@@ -152,7 +99,7 @@ function ProductPage() {
 
         <div className="panel-card grid gap-0 md:grid-cols-2">
           <img
-            src={product.image_url || "/images/placeholder.svg"}
+            src={product.image_url || "/images/p1.jpg"}
             alt={product.name}
             width={1024}
             height={1024}
@@ -331,7 +278,7 @@ function ProductPage() {
                 <div key={p.id} className="panel-card">
                   <Link to="/product/$id" params={{ id: p.id }}>
                     <img
-                      src={p.image_url || "/images/placeholder.svg"}
+                      src={p.image_url || "/images/p1.jpg"}
                       alt={p.name}
                       loading="lazy"
                       decoding="async"
