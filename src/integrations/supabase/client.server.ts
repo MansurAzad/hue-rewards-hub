@@ -39,7 +39,7 @@ function createSupabaseAdminClient() {
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
       ...(!SUPABASE_SERVICE_ROLE_KEY ? ['SUPABASE_SERVICE_ROLE_KEY'] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set SUPABASE_SERVICE_ROLE_KEY in the hosting/Lovable Secrets (never in code).`;
+    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set SUPABASE_SERVICE_ROLE_KEY in the hosting environment variables (never in code).`;
     console.error(`[Supabase] ${message}`);
     throw new Error(message);
   }

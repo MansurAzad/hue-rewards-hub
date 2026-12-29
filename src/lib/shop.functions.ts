@@ -91,15 +91,42 @@ export const getProduct = createServerFn({ method: "GET" })
     return { ...row, rating, review_count: count, reviews: list, related: related ?? [] };
   });
 
+// Public display defaults (owner's commission rule). Used only when the
+// server cannot read commission_settings, for example when the hosting
+// environment has no service-role key yet, so public pages still load.
+// Actual payouts always read the database settings server-side.
+const DEFAULT_PUBLIC_SETTINGS: Record<string, number> = {
+  self_cashback: 0,
+  level1_fixed: 100,
+  level2_fixed: 80,
+  level3_fixed: 50,
+  level4_fixed: 20,
+  level5_fixed: 20,
+  level6_fixed: 20,
+  level7_fixed: 20,
+  level8_fixed: 30,
+  max_levels: 8,
+  commission_every_order: 1,
+  delivery_charge_dhaka: 60,
+  delivery_charge_outside: 120,
+  free_delivery_min: 0,
+};
+
 export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data, error } = await supabaseAdmin.from("commission_settings").select("*");
-  if (error) throw new Error(error.message);
-  return (data ?? []).reduce(
-    (acc, row) => {
-      acc[row.key] = Number(row.value);
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.from("commission_settings").select("*");
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) return { ...DEFAULT_PUBLIC_SETTINGS };
+    return data.reduce(
+      (acc, row) => {
+        acc[row.key] = Number(row.value);
+        return acc;
+      },
+      {} as Record<string, number>,
+    );
+  } catch (error) {
+    console.error("[shop] commission settings fallback:", error);
+    return { ...DEFAULT_PUBLIC_SETTINGS };
+  }
 });

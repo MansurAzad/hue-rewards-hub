@@ -1,7 +1,7 @@
 -- ============================================================================
 -- CARTIVA MART — P0 security lockdown (2026-12-29)
 --
--- Idempotent: safe to run more than once (Lovable / Supabase SQL editor).
+-- Idempotent: safe to run more than once (Supabase SQL editor).
 -- Fixes audit P0-1..P0-5:
 --   P0-1 distribute_commissions had no delivered/admin guard and no REVOKE.
 --   P0-2 "own orders update" policy let a customer rewrite status/amounts.
