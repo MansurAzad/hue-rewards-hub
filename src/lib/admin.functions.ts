@@ -200,6 +200,32 @@ export const getAdminData = createServerFn({ method: "GET" })
     const wdList = withdrawals ?? [];
     const productList = products ?? [];
 
+    // Exact totals from the database (admin_stats RPC, migration
+    // 20261229060000) so headline money figures never silently shrink when
+    // the row lists above hit their limits. If the RPC is not live yet,
+    // fall back to the list-derived numbers and flag truncation instead.
+    type AdminStats = {
+      revenue: number; delivered_orders: number; cancelled_orders: number;
+      open_orders: number; total_orders: number; total_users: number;
+      active_users: number; wallet_liability: number; commission_net: number;
+      cashback_net: number; withdrawn_total: number;
+      pending_withdrawals: number; pending_withdrawal_amount: number;
+    };
+    let exact: AdminStats | null = null;
+    try {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("admin_stats" as never, {} as never);
+      if (!rpcErr && rpcData) exact = rpcData as AdminStats;
+    } catch {
+      exact = null;
+    }
+    const truncated = {
+      orders: orderList.length >= 500,
+      users: (profiles ?? []).length >= 1000,
+      withdrawals: wdList.length >= 500,
+      transactions: txList.length >= 1000,
+      items: itemList.length >= 3000,
+    };
+
     return {
       products: productList,
       orders: orderList,
@@ -210,24 +236,50 @@ export const getAdminData = createServerFn({ method: "GET" })
       coupons: coupons ?? [],
       reviews: reviews ?? [],
       reports: { byDay: [...byDay.values()], topProducts },
+      truncated,
+      statsExact: exact !== null,
       stats: {
-        revenue,
-        aov: delivered.length ? Math.round(revenue / delivered.length) : 0,
-        totalOrders: orderList.length,
-        openOrders: orderList.filter((o) => o.status === "pending" || o.status === "confirmed" || o.status === "shipped")
-          .length,
-        cancelledOrders: orderList.filter((o) => o.status === "cancelled").length,
-        deliveredOrders: delivered.length,
-        totalUsers: (profiles ?? []).length,
-        activeUsers: (profiles ?? []).filter((p) => p.is_active).length,
-        walletLiability: (profiles ?? []).reduce((s, p) => s + Number(p.wallet_balance), 0),
-        commissionPaid: txList.filter((t) => t.kind === "referral").reduce((s, t) => s + Number(t.amount), 0),
-        cashbackPaid: txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
-        withdrawnTotal: wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
-        pendingWithdrawals: wdList.filter((w) => w.status === "pending").length,
-        pendingWithdrawalAmount: wdList
-          .filter((w) => w.status === "pending")
-          .reduce((s, w) => s + Number(w.amount), 0),
+        revenue: exact ? Number(exact.revenue) : revenue,
+        aov: exact
+          ? exact.delivered_orders
+            ? Math.round(Number(exact.revenue) / exact.delivered_orders)
+            : 0
+          : delivered.length
+            ? Math.round(revenue / delivered.length)
+            : 0,
+        totalOrders: exact ? exact.total_orders : orderList.length,
+        openOrders: exact
+          ? exact.open_orders
+          : orderList.filter((o) => o.status === "pending" || o.status === "confirmed" || o.status === "shipped")
+              .length,
+        cancelledOrders: exact
+          ? exact.cancelled_orders
+          : orderList.filter((o) => o.status === "cancelled").length,
+        deliveredOrders: exact ? exact.delivered_orders : delivered.length,
+        totalUsers: exact ? exact.total_users : (profiles ?? []).length,
+        activeUsers: exact ? exact.active_users : (profiles ?? []).filter((p) => p.is_active).length,
+        walletLiability: exact
+          ? Number(exact.wallet_liability)
+          : (profiles ?? []).reduce((s, p) => s + Number(p.wallet_balance), 0),
+        // Net of reversals: a cancelled delivered order writes negative
+        // 'reversal' rows, so commission/cashback must include them.
+        commissionPaid: exact
+          ? Number(exact.commission_net)
+          : txList
+              .filter((t) => t.kind === "referral" || t.kind === "reversal")
+              .reduce((s, t) => s + Number(t.amount), 0),
+        cashbackPaid: exact
+          ? Number(exact.cashback_net)
+          : txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
+        withdrawnTotal: exact
+          ? Number(exact.withdrawn_total)
+          : wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
+        pendingWithdrawals: exact
+          ? exact.pending_withdrawals
+          : wdList.filter((w) => w.status === "pending").length,
+        pendingWithdrawalAmount: exact
+          ? Number(exact.pending_withdrawal_amount)
+          : wdList.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount), 0),
         lowStock: productList.filter((p) => p.is_active && p.stock <= 5).length,
         outOfStock: productList.filter((p) => p.is_active && p.stock === 0).length,
         activeProducts: productList.filter((p) => p.is_active).length,
@@ -353,6 +405,17 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// Product/avatar images may only be https URLs or same-site paths — never
+// javascript:/data:/protocol-relative URLs that could break or hijack pages.
+function isSafeImageUrl(url: string): boolean {
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const saveProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -368,9 +431,29 @@ export const saveProduct = createServerFn({ method: "POST" })
       is_active: boolean;
       is_featured: boolean;
     }) => {
-      if (!data.name.trim()) throw new Error("পণ্যের নাম দিন");
-      if (!Number.isFinite(Number(data.price)) || Number(data.price) <= 0) throw new Error("সঠিক দাম দিন");
-      return data;
+      const name = data.name.trim();
+      const description = (data.description ?? "").trim();
+      const category = (data.category ?? "").trim();
+      const image_url = (data.image_url ?? "").trim();
+      const price = Math.round(Number(data.price) * 100) / 100;
+      if (name.length < 1 || name.length > 200) throw new Error("পণ্যের নাম ১-২০০ অক্ষরের মধ্যে দিন");
+      if (description.length > 5000) throw new Error("বিবরণ সর্বোচ্চ ৫০০০ অক্ষর হতে পারবে");
+      if (category.length > 100) throw new Error("ক্যাটাগরি সর্বোচ্চ ১০০ অক্ষর হতে পারবে");
+      if (!Number.isFinite(price) || price <= 0 || price > 10000000) throw new Error("সঠিক দাম দিন");
+      if (
+        data.compare_at_price !== null &&
+        data.compare_at_price !== undefined &&
+        (!Number.isFinite(Number(data.compare_at_price)) ||
+          Number(data.compare_at_price) < 0 ||
+          Number(data.compare_at_price) > 10000000)
+      )
+        throw new Error("আগের দাম সঠিকভাবে দিন");
+      if (image_url.length > 1000) throw new Error("ছবির লিংক অনেক বড়");
+      if (image_url && !isSafeImageUrl(image_url))
+        throw new Error("ছবির লিংক https:// দিয়ে শুরু হতে হবে, অথবা সাইটের নিজের /images/... পথ দিন");
+      const stock = Math.floor(Number(data.stock));
+      if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) throw new Error("সঠিক স্টক সংখ্যা দিন");
+      return { ...data, name, description, category, image_url, price, stock };
     },
   )
   .handler(async ({ data, context }) => {
@@ -500,8 +583,9 @@ export const processWithdrawal = createServerFn({ method: "POST" })
 export const adjustWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { userId: string; amount: number; description: string }) => {
-    const amount = Number(data.amount);
-    if (!Number.isFinite(amount) || amount === 0) throw new Error("সঠিক পরিমাণ দিন (ঋণাত্মকও দেওয়া যাবে)");
+    const amount = Math.round(Number(data.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10000000)
+      throw new Error("সঠিক পরিমাণ দিন (ঋণাত্মকও দেওয়া যাবে)");
     const description = data.description.trim().slice(0, 200);
     if (!description) throw new Error("কারণ লিখুন");
     return { userId: data.userId, amount, description };
