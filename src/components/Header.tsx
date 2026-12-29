@@ -5,6 +5,7 @@ import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import { getNotifications } from "@/lib/account.functions";
+import { useState } from "react";
 
 export function Header() {
   const { count } = useCart();
@@ -12,11 +13,13 @@ export function Header() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const fetchNotifications = useServerFn(getNotifications);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const { data: notifications } = useQuery({
     queryKey: ["notifications"],
     queryFn: () => fetchNotifications(),
     enabled: !!user,
+    staleTime: 30_000,
   });
   const unread = (notifications ?? []).filter((n) => !n.read_at).length;
 
@@ -34,6 +37,8 @@ export function Header() {
       return !!data;
     },
     enabled: !!user,
+    // Role rarely changes within a session; a page reload refetches it.
+    staleTime: Infinity,
   });
 
   async function signOut() {
@@ -45,12 +50,12 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-ink/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-5 px-5">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-5 sm:px-5">
         <Link to="/" className="flex items-center gap-2">
           <span className="clip-diag grid size-7 place-items-center bg-brand font-display text-lg font-bold text-ink">
             C
           </span>
-          <span className="font-display text-xl tracking-wide text-foreground">
+          <span className="font-display text-lg tracking-wide text-foreground sm:text-xl">
             CARTIVA <span className="text-brand">MART</span>
           </span>
         </Link>
@@ -72,7 +77,7 @@ export function Header() {
           {user && isAdmin && (
             <Link
               to="/admin"
-              className="border border-accent px-2.5 py-1.5 font-display text-xs uppercase tracking-wide text-accent hover:text-foreground"
+              className="hidden min-h-11 items-center border border-accent px-2.5 py-1.5 font-display text-xs uppercase tracking-wide text-accent hover:text-foreground sm:flex"
             >
               অ্যাডমিন প্যানেল
             </Link>
@@ -80,7 +85,7 @@ export function Header() {
           {user && (
             <Link
               to="/notifications"
-              className="relative border border-line px-2.5 py-1.5 font-display text-xs uppercase text-muted-foreground hover:text-foreground"
+              className="relative flex min-h-11 min-w-11 items-center justify-center border border-line px-2.5 py-1.5 font-display text-xs uppercase text-muted-foreground hover:text-foreground"
               aria-label="নোটিফিকেশন"
             >
               🔔
@@ -94,26 +99,79 @@ export function Header() {
           {user ? (
             <button
               onClick={signOut}
-              className="hidden border border-line px-3 py-1.5 font-display text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:block"
+              className="hidden min-h-11 items-center border border-line px-3 py-1.5 font-display text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:flex"
             >
               সাইন আউট
             </button>
           ) : (
             <Link
               to="/auth"
-              className="hidden border border-line px-3 py-1.5 font-display text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:block"
+              className="hidden min-h-11 items-center border border-line px-3 py-1.5 font-display text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground sm:flex"
             >
               লগইন / রেজিস্টার
             </Link>
           )}
           <Link
             to="/cart"
-            className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold tracking-wide text-primary-foreground"
+            className="clip-diag flex min-h-11 items-center bg-brand px-3 py-2 font-display text-sm font-bold tracking-wide text-primary-foreground sm:px-4"
           >
             কার্ট · {count}
           </Link>
+          <button
+          onClick={() => setMenuOpen((v) => !v)}
+          aria-expanded={menuOpen}
+          aria-label="মেনু"
+          className="flex min-h-11 min-w-11 items-center justify-center border border-line text-lg text-foreground lg:hidden"
+        >
+            {menuOpen ? "✕" : "☰"}
+          </button>
         </div>
       </div>
+      {menuOpen && (
+        <nav className="border-t border-line bg-ink px-4 py-2 lg:hidden" aria-label="মোবাইল মেনু">
+          <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+            শপ
+          </Link>
+          <Link to="/dashboard" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+            ড্যাশবোর্ড
+          </Link>
+          <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+            উইশলিস্ট
+          </Link>
+          <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+            প্রোফাইল
+          </Link>
+          {user && (
+            <Link to="/notifications" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+              নোটিফিকেশন{unread > 0 ? ` (${unread})` : ""}
+            </Link>
+          )}
+          {user && isAdmin && (
+            <Link to="/admin" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase tracking-wide text-muted-foreground [&.active]:text-foreground">
+              অ্যাডমিন প্যানেল
+            </Link>
+          )}
+          {user ? (
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                void signOut();
+              }}
+              className="flex min-h-11 w-full items-center text-left font-display uppercase tracking-wide text-muted-foreground"
+            >
+              সাইন আউট
+            </button>
+          ) : (
+            <Link
+              to="/auth"
+              onClick={() => setMenuOpen(false)}
+              className="flex min-h-11 items-center font-display uppercase tracking-wide text-brand"
+            >
+              লগইন / রেজিস্টার
+            </Link>
+          )}
+        </nav>
+      )}
     </header>
   );
 }
@@ -131,16 +189,16 @@ export function Footer() {
         <div className="font-display text-sm uppercase tracking-wide text-muted-foreground">
           <p className="mb-2 text-foreground">লিংক</p>
           <div className="flex flex-col gap-1.5">
-            <Link to="/" className="hover:text-foreground">
+            <Link to="/" className="flex min-h-11 items-center hover:text-foreground sm:min-h-0">
               শপ
             </Link>
-            <Link to="/dashboard" className="hover:text-foreground">
+            <Link to="/dashboard" className="flex min-h-11 items-center hover:text-foreground sm:min-h-0">
               ড্যাশবোর্ড
             </Link>
-            <Link to="/wishlist" className="hover:text-foreground">
+            <Link to="/wishlist" className="flex min-h-11 items-center hover:text-foreground sm:min-h-0">
               উইশলিস্ট
             </Link>
-            <Link to="/profile" className="hover:text-foreground">
+            <Link to="/profile" className="flex min-h-11 items-center hover:text-foreground sm:min-h-0">
               প্রোফাইল
             </Link>
           </div>

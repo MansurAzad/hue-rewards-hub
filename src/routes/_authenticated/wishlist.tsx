@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Header, Footer } from "@/components/Header";
+import { ErrorRetry, SkeletonRows } from "@/components/QueryState";
 import { getWishlist, toggleWishlist } from "@/lib/account.functions";
 import { useCart } from "@/lib/cart";
 import { taka } from "@/lib/format";
@@ -23,27 +24,29 @@ function WishlistPage() {
   const toggle = useServerFn(toggleWishlist);
   const qc = useQueryClient();
   const { add } = useCart();
-  const { data, isLoading } = useQuery({ queryKey: ["wishlist"], queryFn: () => fetchWishlist() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["wishlist"], queryFn: () => fetchWishlist(), staleTime: 30_000 });
 
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-5">
         <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
           উইশলিস্ট <span className="text-brand">/</span>
         </h1>
 
-        {isLoading ? (
-          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        {isError ? (
+          <ErrorRetry onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <SkeletonRows rows={2} />
         ) : (data ?? []).length === 0 ? (
-          <div className="panel-card p-10 text-center text-muted-foreground">
+          <div className="panel-card p-6 sm:p-10 text-center text-muted-foreground">
             উইশলিস্ট খালি।{" "}
             <Link to="/" className="text-brand">
               পণ্য দেখুন
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
             {(data ?? []).map((row) => {
               const p = row.product as {
                 id: string;
@@ -62,6 +65,9 @@ function WishlistPage() {
                       src={p.image_url || "/images/p1.jpg"}
                       alt={p.name}
                       loading="lazy"
+                      decoding="async"
+                      width={1024}
+                      height={1024}
                       className="aspect-square w-full object-cover"
                     />
                   </Link>
@@ -77,7 +83,7 @@ function WishlistPage() {
                         onClick={() =>
                           add({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })
                         }
-                        className="clip-diag flex-1 bg-brand py-2 font-display text-xs font-bold text-primary-foreground disabled:opacity-50"
+                        className="clip-diag min-h-11 flex-1 bg-brand py-2 font-display text-xs font-bold text-primary-foreground disabled:opacity-50"
                       >
                         {p.stock === 0 ? "স্টক নেই" : "কার্টে"}
                       </button>
@@ -86,7 +92,7 @@ function WishlistPage() {
                           await toggle({ data: { productId: p.id } });
                           await qc.invalidateQueries({ queryKey: ["wishlist"] });
                         }}
-                        className="border border-line px-3 text-xs text-muted-foreground hover:text-destructive"
+                        className="min-h-11 border border-line px-3 text-xs text-muted-foreground hover:text-destructive"
                       >
                         মুছুন
                       </button>

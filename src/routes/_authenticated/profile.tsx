@@ -1,8 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Header, Footer } from "@/components/Header";
+import { ErrorRetry, SkeletonRows } from "@/components/QueryState";
+import { banglaError } from "@/lib/errors";
 import {
   getDashboard,
   updateProfile,
@@ -54,8 +56,8 @@ function ProfilePage() {
   const deleteAddressFn = useServerFn(deleteAddress);
   const qc = useQueryClient();
 
-  const { data, isLoading } = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard() });
-  const { data: addresses } = useQuery({ queryKey: ["addresses"], queryFn: () => fetchAddresses() });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["dashboard"], queryFn: () => fetchDashboard(), staleTime: 30_000 });
+  const { data: addresses, isError: addressesError, refetch: refetchAddresses } = useQuery({ queryKey: ["addresses"], queryFn: () => fetchAddresses(), staleTime: 30_000 });
 
   const [form, setForm] = useState<{ full_name: string; phone: string; avatar_url: string } | null>(null);
   const [pMsg, setPMsg] = useState("");
@@ -85,7 +87,7 @@ function ProfilePage() {
       await qc.invalidateQueries({ queryKey: ["dashboard"] });
       setPMsg("প্রোফাইল সংরক্ষণ হয়েছে।");
     } catch (e2) {
-      setPErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+      setPErr(banglaError(e2));
     }
   }
 
@@ -98,7 +100,7 @@ function ProfilePage() {
       setDraft(null);
       await qc.invalidateQueries({ queryKey: ["addresses"] });
     } catch (e2) {
-      setAErr(e2 instanceof Error ? e2.message : "সমস্যা হয়েছে");
+      setAErr(banglaError(e2));
     }
   }
 
@@ -111,7 +113,7 @@ function ProfilePage() {
       return;
     }
     const { error } = await supabase.auth.updateUser({ password: pw.next, ...({ current_password: pw.current } as object) });
-    if (error) setPwErr(error.message);
+    if (error) setPwErr(banglaError(error));
     else {
       setPwMsg("পাসওয়ার্ড পরিবর্তন হয়েছে।");
       setPw({ current: "", next: "" });
@@ -121,20 +123,25 @@ function ProfilePage() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-5xl space-y-5 px-5 py-8">
+      <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-5">
         <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
           আমার প্রোফাইল <span className="text-brand">/</span>
         </h1>
 
-        {isLoading ? (
-          <p className="text-muted-foreground">লোড হচ্ছে...</p>
+        {isError ? (
+          <ErrorRetry onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <SkeletonRows />
         ) : (
           <>
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-4">
                 <img
                   src={current.avatar_url || "/images/p1.jpg"}
                   alt="প্রোফাইল ছবি"
+                  width={128}
+                  height={128}
+                  loading="lazy"
                   className="size-16 border border-line object-cover"
                 />
                 <div>
@@ -173,8 +180,8 @@ function ProfilePage() {
               </form>
             </section>
 
-            <section className="panel-card p-6">
-              <div className="mb-3 flex items-center justify-between">
+            <section className="panel-card p-4 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="font-display uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
                 <button
                   onClick={() =>
@@ -239,7 +246,9 @@ function ProfilePage() {
                 </form>
               )}
 
-              {(addresses ?? []).length === 0 ? (
+              {addressesError ? (
+                <ErrorRetry onRetry={() => void refetchAddresses()} message="ঠিকানা লোড করা যায়নি।" />
+              ) : (addresses ?? []).length === 0 ? (
                 <p className="text-sm text-muted-foreground">কোনো ঠিকানা সংরক্ষিত নেই।</p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
@@ -291,7 +300,7 @@ function ProfilePage() {
               )}
             </section>
 
-            <section className="panel-card p-6">
+            <section className="panel-card p-4 sm:p-6">
               <p className="font-display uppercase tracking-wide text-muted-foreground">পাসওয়ার্ড পরিবর্তন</p>
               <form onSubmit={submitPassword} className="mt-3 grid gap-3 md:grid-cols-2">
                 <Field
@@ -336,15 +345,21 @@ function Field({
   placeholder?: string;
   type?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+        {label}
+      </label>
       <input
+        id={id}
         type={type}
+        autoComplete={type === "password" ? "new-password" : label.includes("মোবাইল") ? "tel" : undefined}
+        inputMode={label.includes("মোবাইল") ? "tel" : undefined}
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+        className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
       />
     </div>
   );

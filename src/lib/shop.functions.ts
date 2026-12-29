@@ -3,7 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { FALLBACK_SUPABASE_PUBLISHABLE_KEY, FALLBACK_SUPABASE_URL } from "@/integrations/supabase/public-config";
 
-const PRODUCT_COLUMNS = "id, name, description, category, price, compare_at_price, image_url, stock, is_featured";
+const PRODUCT_COLUMNS =
+  "id, name, description, category, price, compare_at_price, image_url, stock, is_featured, created_at";
 
 function publicClient() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || FALLBACK_SUPABASE_PUBLISHABLE_KEY;
@@ -24,7 +25,11 @@ type RatingMap = Record<string, { rating: number; count: number }>;
 
 async function ratingsFor(productIds: string[]): Promise<RatingMap> {
   if (productIds.length === 0) return {};
-  const { data } = await publicClient().from("product_reviews").select("product_id, rating").in("product_id", productIds);
+  const { data } = await publicClient()
+    .from("product_reviews")
+    .select("product_id, rating")
+    .in("product_id", productIds)
+    .limit(2000);
   const acc: Record<string, { sum: number; count: number }> = {};
   for (const row of data ?? []) {
     const cur = acc[row.product_id] ?? { sum: 0, count: 0 };
@@ -115,7 +120,7 @@ const DEFAULT_PUBLIC_SETTINGS: Record<string, number> = {
 export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () => {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.from("commission_settings").select("*");
+    const { data, error } = await supabaseAdmin.from("commission_settings").select("key, value");
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) return { ...DEFAULT_PUBLIC_SETTINGS };
     return data.reduce(
@@ -130,3 +135,26 @@ export const getPublicCommissionSettings = createServerFn({ method: "GET" }).han
     return { ...DEFAULT_PUBLIC_SETTINGS };
   }
 });
+
+// Referral-code check for the signup form, so a wrong code is caught
+// before the account is created instead of silently losing the bonus.
+// Returns known=false when the server cannot verify (for example the
+// service key is not configured yet); the form then warns the user.
+export const checkReferralCode = createServerFn({ method: "POST" })
+  .inputValidator((data: { code: string }) => data)
+  .handler(async ({ data }) => {
+    const code = data.code.trim();
+    if (!code) return { known: true, valid: false };
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: row, error } = await supabaseAdmin
+        .from("profiles")
+        .select("referral_code")
+        .eq("referral_code", code)
+        .maybeSingle();
+      if (error) return { known: false, valid: false };
+      return { known: true, valid: !!row };
+    } catch {
+      return { known: false, valid: false };
+    }
+  });

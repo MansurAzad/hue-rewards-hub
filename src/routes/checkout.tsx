@@ -8,10 +8,13 @@ import { useSession } from "@/lib/use-session";
 import { placeOrder, listAddresses, validateCoupon } from "@/lib/account.functions";
 import { getPublicCommissionSettings } from "@/lib/shop.functions";
 import { taka, deliveryCharge, getSetting } from "@/lib/format";
+import { banglaError } from "@/lib/errors";
+import { ErrorRetry } from "@/components/QueryState";
 
 const settingsQuery = queryOptions({
   queryKey: ["commission-settings"],
   queryFn: () => getPublicCommissionSettings(),
+  staleTime: 120_000,
 });
 
 export const Route = createFileRoute("/checkout")({
@@ -37,10 +40,15 @@ function Checkout() {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const { data: addresses } = useQuery({
+  const {
+    data: addresses,
+    isError: addressesError,
+    refetch: refetchAddresses,
+  } = useQuery({
     queryKey: ["addresses"],
     queryFn: () => fetchAddresses(),
     enabled: !!user,
+    staleTime: 30_000,
   });
 
   const [name, setName] = useState("");
@@ -91,7 +99,7 @@ function Checkout() {
       setCoupon({ code: res.code, discount: res.discount });
     } catch (e) {
       setCoupon(null);
-      setCouponErr(e instanceof Error ? e.message : "কুপন প্রয়োগ করা যায়নি");
+      setCouponErr(banglaError(e, "কুপন প্রয়োগ করা যায়নি"));
     }
   }
 
@@ -119,7 +127,7 @@ function Checkout() {
       await qc.invalidateQueries({ queryKey: ["notifications"] });
       setDone(res.orderId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "অর্ডার করা যায়নি");
+      setError(banglaError(err, "অর্ডার করা যায়নি। আবার চেষ্টা করুন।"));
     } finally {
       setBusy(false);
     }
@@ -128,7 +136,7 @@ function Checkout() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-5xl px-5 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-5">
         <h1 className="mb-5 -skew-x-3 font-display text-3xl uppercase text-foreground">
           চেকআউট <span className="text-brand">/</span>
         </h1>
@@ -152,14 +160,14 @@ function Checkout() {
             </div>
           </div>
         ) : items.length === 0 ? (
-          <div className="panel-card p-10 text-center text-muted-foreground">
+          <div className="panel-card p-6 sm:p-10 text-center text-muted-foreground">
             কার্ট খালি।{" "}
             <Link to="/" className="text-brand">
               পণ্য দেখুন
             </Link>
           </div>
         ) : !loading && !user ? (
-          <div className="panel-card p-10 text-center">
+          <div className="panel-card p-6 sm:p-10 text-center">
             <p className="text-muted-foreground">অর্ডার করতে ও রেফারেল বোনাস পেতে লগইন করুন।</p>
             <Link
               to="/auth"
@@ -171,7 +179,10 @@ function Checkout() {
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-5">
-            <form onSubmit={submit} className="panel-card space-y-4 p-6 md:col-span-3">
+            <form onSubmit={submit} className="panel-card space-y-4 p-4 sm:p-6 md:col-span-3">
+              {addressesError && (
+                <ErrorRetry onRetry={() => void refetchAddresses()} message="সংরক্ষিত ঠিকানা লোড করা যায়নি। নিচে ঠিকানা লিখে অর্ডার করতে পারবেন।" />
+              )}
               {(addresses ?? []).length > 0 && (
                 <div>
                   <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
@@ -191,29 +202,36 @@ function Checkout() {
               )}
 
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">নাম</label>
+                <label htmlFor="checkout-name" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">নাম</label>
                 <input
+                  id="checkout-name"
+                  autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
-                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                  className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-phone" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
                   মোবাইল নম্বর
                 </label>
                 <input
+                  id="checkout-phone"
+                  autoComplete="tel"
+                  inputMode="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="01XXXXXXXXX"
                   required
-                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                  className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">ঠিকানা</label>
+                <label htmlFor="checkout-address" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">ঠিকানা</label>
                 <textarea
+                  id="checkout-address"
+                  autoComplete="street-address"
                   rows={3}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
@@ -222,13 +240,14 @@ function Checkout() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-area" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
                   ডেলিভারি এলাকা
                 </label>
                 <select
+                  id="checkout-area"
                   value={insideDhaka ? "in" : "out"}
                   onChange={(e) => setInsideDhaka(e.target.value === "in")}
-                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                  className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 >
                   <option value="in">ঢাকার ভেতরে (৳{getSetting(settings, "delivery_charge_dhaka")})</option>
                   <option value="out">ঢাকার বাইরে (৳{getSetting(settings, "delivery_charge_outside")})</option>
@@ -238,14 +257,15 @@ function Checkout() {
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-note" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
                   নোট (ঐচ্ছিক)
                 </label>
                 <input
+                  id="checkout-note"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="ডেলিভারি সংক্রান্ত নির্দেশনা"
-                  className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                  className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -266,7 +286,7 @@ function Checkout() {
               <p className="text-center text-[11px] text-muted-foreground">ক্যাশ অন ডেলিভারি — এখন কোনো পেমেন্ট নয়</p>
             </form>
 
-            <div className="panel-card h-fit p-6 md:col-span-2">
+            <div className="panel-card h-fit p-4 sm:p-6 md:col-span-2">
               <p className="font-display uppercase text-muted-foreground">অর্ডার সামারি</p>
               <div className="mt-3 space-y-2 text-sm">
                 {items.map((i) => (
@@ -284,6 +304,7 @@ function Checkout() {
                   <input
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    aria-label="কুপন কোড"
                     placeholder="কুপন কোড"
                     className="flex-1 border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
                   />

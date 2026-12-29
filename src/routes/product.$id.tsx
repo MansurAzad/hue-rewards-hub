@@ -8,12 +8,14 @@ import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
 import { taka, dateBn } from "@/lib/format";
+import { banglaError } from "@/lib/errors";
 import { Stars } from "@/routes/index";
 
 const productQuery = (id: string) =>
   queryOptions({
     queryKey: ["product", id],
     queryFn: () => getProduct({ data: { id } }),
+    staleTime: 120_000,
   });
 
 export const Route = createFileRoute("/product/$id")({
@@ -87,7 +89,7 @@ function ProductPage() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-5">
         <nav className="text-xs text-muted-foreground">
           <Link to="/" className="hover:text-foreground">
             শপ
@@ -101,11 +103,13 @@ function ProductPage() {
             alt={product.name}
             width={1024}
             height={1024}
+            fetchPriority="high"
+            decoding="async"
             className="aspect-square w-full object-cover"
           />
-          <div className="flex flex-col justify-center p-6 md:p-10">
+          <div className="flex flex-col justify-center p-4 sm:p-6 md:p-10">
             <span className="font-display text-xs uppercase tracking-[0.3em] text-brand">{product.category}</span>
-            <h1 className="mt-2 -skew-x-3 font-display text-4xl uppercase text-foreground">{product.name}</h1>
+            <h1 className="mt-2 break-words -skew-x-3 font-display text-3xl uppercase text-foreground sm:text-4xl">{product.name}</h1>
             <p className="mt-2">
               <Stars rating={product.rating} />{" "}
               <span className="text-xs text-muted-foreground">
@@ -128,13 +132,13 @@ function ProductPage() {
 
             <div className="mt-4 flex items-center gap-2">
               <span className="text-xs uppercase text-muted-foreground">পরিমাণ</span>
-              <button onClick={() => setQty(Math.max(1, qty - 1))} className="border border-line px-3 py-1">
+              <button onClick={() => setQty(Math.max(1, qty - 1))} className="min-h-11 min-w-11 border border-line px-3 py-1">
                 −
               </button>
               <span className="w-8 text-center font-display text-foreground">{qty}</span>
               <button
                 onClick={() => setQty(Math.min(Math.max(product.stock, 1), qty + 1))}
-                className="border border-line px-3 py-1"
+                className="min-h-11 min-w-11 border border-line px-3 py-1"
               >
                 +
               </button>
@@ -179,7 +183,7 @@ function ProductPage() {
           </div>
         </div>
 
-        <section className="panel-card p-6">
+        <section className="panel-card p-4 sm:p-6">
           <h2 className="font-display text-2xl uppercase text-foreground">রিভিউ ({product.review_count})</h2>
 
           {user ? (
@@ -194,7 +198,7 @@ function ProductPage() {
                   setComment("");
                   setRMsg("আপনার রিভিউ সংরক্ষণ হয়েছে।");
                 } catch (e2) {
-                  setRErr(e2 instanceof Error ? e2.message : "রিভিউ দেওয়া যায়নি");
+                  setRErr(banglaError(e2, "রিভিউ দেওয়া যায়নি"));
                 }
               }}
               className="mt-4 space-y-3 border-b border-line pb-5"
@@ -217,6 +221,7 @@ function ProductPage() {
                 rows={2}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
+                aria-label="রিভিউ মন্তব্য"
                 placeholder="পণ্যটি কেমন লাগল?"
                 className="w-full resize-none border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
               />
@@ -268,7 +273,7 @@ function ProductPage() {
             <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">
               একই ক্যাটাগরির পণ্য <span className="text-brand">/</span>
             </h2>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {product.related.map((p) => (
                 <div key={p.id} className="panel-card">
                   <Link to="/product/$id" params={{ id: p.id }}>
@@ -276,6 +281,9 @@ function ProductPage() {
                       src={p.image_url || "/images/p1.jpg"}
                       alt={p.name}
                       loading="lazy"
+                      decoding="async"
+                      width={1024}
+                      height={1024}
                       className="aspect-square w-full object-cover"
                     />
                   </Link>
