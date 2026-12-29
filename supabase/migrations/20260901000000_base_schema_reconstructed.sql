@@ -3,7 +3,7 @@
 --
 -- The original core tables (profiles, user_roles, products, orders,
 -- order_items, wallet_transactions, withdrawals) were created directly in
--- Lovable and never landed in the repo as migrations. This file rebuilds
+-- the original hosted editor and never landed in the repo as migrations. This file rebuilds
 -- them from the app code and src/integrations/supabase/types.ts so a fresh
 -- database can be set up start-to-finish:
 --   this file -> repo migrations in timestamp order -> P0 lockdown.
