@@ -20,6 +20,22 @@ export function Header() {
   });
   const unread = (notifications ?? []).filter((n) => !n.read_at).length;
 
+  // Own role only: RLS lets a signed-in user read just their own user_roles
+  // rows, so this never exposes anyone else's role.
+  const { data: isAdmin } = useQuery({
+    queryKey: ["own-is-admin", user?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user!.id)
+        .eq("role", "admin")
+        .maybeSingle();
+      return !!data;
+    },
+    enabled: !!user,
+  });
+
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -53,6 +69,14 @@ export function Header() {
           </Link>
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {user && isAdmin && (
+            <Link
+              to="/admin"
+              className="border border-accent px-2.5 py-1.5 font-display text-xs uppercase tracking-wide text-accent hover:text-foreground"
+            >
+              অ্যাডমিন প্যানেল
+            </Link>
+          )}
           {user && (
             <Link
               to="/notifications"
