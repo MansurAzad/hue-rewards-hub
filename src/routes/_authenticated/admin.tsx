@@ -199,39 +199,12 @@ function CsvButton({ rows, filename }: { rows: Record<string, unknown>[]; filena
 const inputCls =
   "w-full border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand";
 
-// Bangla confirmation before destructive / money actions, so a stray tap
-// cannot deliver/cancel an order, pay a withdrawal or change a wallet.
-function confirmBn(message: string) {
-  return window.confirm(message);
-}
-
-function waLink(phone: string) {
-  const d = phone.replace(/\D/g, "");
-  const intl = d.startsWith("880") ? d : d.startsWith("0") ? "88" + d : d;
-  return `https://wa.me/${intl}`;
-}
-
 /* ---------------- Overview ---------------- */
 
 function Overview({ data }: { data: AdminData }) {
   const s = data.stats;
-  const cut = [
-    data.truncated.orders && "অর্ডার (৫০০)",
-    data.truncated.users && "ইউজার (১০০০)",
-    data.truncated.withdrawals && "উত্তোলন (৫০০)",
-    data.truncated.transactions && "ওয়ালেট লেনদেন (১০০০)",
-    data.truncated.items && "অর্ডার আইটেম (৩০০০)",
-  ].filter(Boolean) as string[];
   return (
     <div className="space-y-5">
-      {cut.length > 0 && (
-        <p className="border border-accent px-4 py-3 text-sm text-accent">
-          সতর্কতা: {cut.join(", ")} তালিকা সীমায় পৌঁছেছে — তালিকা/রিপোর্টে শুধু সাম্প্রতিক অংশ দেখাচ্ছে।
-          {data.statsExact
-            ? " উপরের মোট হিসাব সার্ভার থেকে পুরো ডেটাবেসে গণনা করা, তাই সেগুলো সঠিক।"
-            : " মোট হিসাবও এই সীমার মধ্যে গণনা করা, তাই কম দেখাতে পারে।"}
-        </p>
-      )}
       <div className="grid gap-3 md:grid-cols-4">
         <Card label="মোট বিক্রয় (ডেলিভারড)" value={taka(s.revenue)} tone="text-accent" />
         <Card label="গড় অর্ডার মূল্য" value={taka(s.aov)} />
@@ -418,19 +391,7 @@ function Orders({ data }: { data: AdminData }) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <div>
                 <p className="font-display text-foreground">
-                  {o.customer_name} ·{" "}
-                  <a href={`tel:${o.phone}`} className="text-brand underline">
-                    {o.phone}
-                  </a>{" "}
-                  ·{" "}
-                  <a
-                    href={waLink(o.phone)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-accent underline"
-                  >
-                    WhatsApp
-                  </a>
+                  {o.customer_name} · {o.phone}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   {dateTimeBn(o.created_at)} · #{o.id.slice(0, 8)} · {o.is_inside_dhaka ? "ঢাকা" : "ঢাকার বাইরে"}
@@ -443,30 +404,10 @@ function Orders({ data }: { data: AdminData }) {
                   value={o.status}
                   disabled={busy === o.id}
                   onChange={async (e) => {
-                    const next = e.target.value;
-                    if (next === o.status) return;
-                    if (
-                      next === "delivered" &&
-                      !confirmBn(
-                        `${o.customer_name}-এর ${taka(o.total)} টাকার অর্ডার ডেলিভারি সম্পন্ন করবেন?\nডেলিভারি হলে রেফারেল কমিশন ওয়ালেটে যাবে।`,
-                      )
-                    ) {
-                      e.target.value = o.status;
-                      return;
-                    }
-                    if (
-                      next === "cancelled" &&
-                      !confirmBn(
-                        `${o.customer_name}-এর ${taka(o.total)} টাকার অর্ডার বাতিল করবেন?\nকমিশন দেওয়া থাকলে ফেরত যাবে, স্টক ও কুপন ফেরত আসবে।`,
-                      )
-                    ) {
-                      e.target.value = o.status;
-                      return;
-                    }
                     setBusy(o.id);
                     setErr("");
                     try {
-                      await setStatus({ data: { orderId: o.id, status: next } });
+                      await setStatus({ data: { orderId: o.id, status: e.target.value } });
                       await qc.invalidateQueries({ queryKey: ["admin"] });
                     } catch (e2) {
                       setErr(e2 instanceof Error ? e2.message : "স্ট্যাটাস বদলানো যায়নি");
@@ -486,14 +427,6 @@ function Orders({ data }: { data: AdminData }) {
                   <button
                     disabled={busy === o.id}
                     onClick={async () => {
-                      if (
-                        !confirmBn(
-                          o.status === "delivered"
-                            ? "কমিশন বাকি থাকলে আবার দেওয়ার চেষ্টা করবেন? (দুবার যাবে না)"
-                            : "কমিশন/স্টক/কুপন ফেরত বাকি থাকলে মেরামত করবেন? (দুবার হবে না)",
-                        )
-                      )
-                        return;
                       setBusy(o.id);
                       setErr("");
                       try {
@@ -640,54 +573,15 @@ function Products({ data }: { data: AdminData }) {
   const remove = useServerFn(deleteProduct);
   const [form, setForm] = useState({ ...emptyProduct });
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState("");
   const [q, setQ] = useState("");
 
   const list = data.products.filter((p) =>
     `${p.name} ${p.category}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
 
-  async function uploadImage(file: File) {
-    if (!file.type.startsWith("image/")) {
-      setErr("শুধু ছবির ফাইল (JPG/PNG/WebP) দেওয়া যাবে।");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setErr("ছবি সর্বোচ্চ ৫ MB হতে পারবে।");
-      return;
-    }
-    setBusy("upload");
-    setErr("");
-    setMsg("");
-    try {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-      const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
-      const { error } = await supabase.storage
-        .from("product-images")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (error) throw new Error(error.message);
-      const { data: pub } = supabase.storage.from("product-images").getPublicUrl(path);
-      setForm((f) => ({ ...f, image_url: pub.publicUrl }));
-      setMsg("ছবি আপলোড হয়েছে। এখন পণ্যটি সেভ করুন।");
-    } catch (e2) {
-      setErr(
-        "ছবি আপলোড করা যায়নি: " +
-          (e2 instanceof Error ? e2.message : "আবার চেষ্টা করুন") +
-          " (ছবির লিংক সরাসরি বসিয়েও সেভ করা যাবে।)",
-      );
-    } finally {
-      setBusy("");
-    }
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
     setErr("");
-    setMsg("");
-    setBusy("save");
     try {
       await save({
         data: {
@@ -703,21 +597,17 @@ function Products({ data }: { data: AdminData }) {
           is_featured: form.is_featured,
         },
       });
-      const wasEdit = !!form.id;
       setForm({ ...emptyProduct });
       await qc.invalidateQueries({ queryKey: ["admin"] });
       await qc.invalidateQueries({ queryKey: ["products"] });
-      setMsg(wasEdit ? "পণ্য আপডেট সফল হয়েছে।" : "নতুন পণ্য যোগ সফল হয়েছে।");
     } catch (e2) {
       setErr(e2 instanceof Error ? e2.message : "সেভ করা যায়নি");
-    } finally {
-      setBusy("");
     }
   }
 
   return (
     <div className="grid gap-5 lg:grid-cols-5">
-      <div className="lg:col-span-2" id="product-form">
+      <div className="lg:col-span-2">
         <Section title={form.id ? "পণ্য সম্পাদনা" : "নতুন পণ্য"}>
           <form onSubmit={submit} className="space-y-2">
             <input
@@ -755,40 +645,10 @@ function Products({ data }: { data: AdminData }) {
             </div>
             <input
               className={inputCls}
-              placeholder="ছবির লিংক (https://... অথবা /images/p1.jpg)"
+              placeholder="ছবির লিংক (/images/p1.jpg)"
               value={form.image_url}
-              maxLength={1000}
               onChange={(e) => setForm({ ...form, image_url: e.target.value })}
             />
-            <label className="block text-[11px] uppercase text-muted-foreground">
-              অথবা ছবি আপলোড করুন (সর্বোচ্চ ৫ MB)
-            </label>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-              disabled={busy === "upload"}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void uploadImage(f);
-                e.target.value = "";
-              }}
-              className="w-full border border-line bg-ink px-3 py-2 text-sm text-muted-foreground disabled:opacity-40"
-            />
-            {busy === "upload" && <p className="text-sm text-accent">ছবি আপলোড হচ্ছে, অপেক্ষা করুন...</p>}
-            {form.image_url ? (
-              <img
-                src={form.image_url}
-                alt="পণ্যের ছবির প্রিভিউ"
-                className="h-32 w-32 border border-line object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "/images/placeholder.svg";
-                }}
-              />
-            ) : (
-              <p className="text-[11px] text-muted-foreground">
-                ছবি না দিলে দোকানে নিরপেক্ষ placeholder ছবি দেখাবে।
-              </p>
-            )}
             <input
               className={inputCls}
               placeholder="স্টক"
@@ -814,13 +674,9 @@ function Products({ data }: { data: AdminData }) {
               </label>
             </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
-            {msg && <p className="text-sm text-accent">{msg}</p>}
             <div className="flex gap-2">
-              <button
-                disabled={!!busy}
-                className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
-              >
-                {busy === "save" ? "সেভ হচ্ছে..." : form.id ? "আপডেট" : "যোগ করুন"}
+              <button className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground">
+                {form.id ? "আপডেট" : "যোগ করুন"}
               </button>
               {form.id && (
                 <button
@@ -872,9 +728,7 @@ function Products({ data }: { data: AdminData }) {
               p.is_active ? "সক্রিয়" : "নিষ্ক্রিয়",
               <span className="flex gap-2">
                 <button
-                  onClick={() => {
-                    setMsg("");
-                    setErr("");
+                  onClick={() =>
                     setForm({
                       id: p.id,
                       name: p.name,
@@ -886,36 +740,26 @@ function Products({ data }: { data: AdminData }) {
                       stock: String(p.stock),
                       is_active: p.is_active,
                       is_featured: p.is_featured,
-                    });
-                    document
-                      .getElementById("product-form")
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
+                    })
+                  }
                   className="text-xs text-brand"
                 >
                   এডিট
                 </button>
                 <button
-                  disabled={busy === p.id}
                   onClick={async () => {
-                    if (!confirmBn(`"${p.name}" পণ্যটি নিষ্ক্রিয় করবেন? দোকানে আর দেখাবে না।`)) return;
-                    setBusy(p.id);
                     setErr("");
-                    setMsg("");
                     try {
                       await remove({ data: { id: p.id } });
                       await qc.invalidateQueries({ queryKey: ["admin"] });
                       await qc.invalidateQueries({ queryKey: ["products"] });
-                      setMsg(`"${p.name}" নিষ্ক্রিয় করা হয়েছে।`);
                     } catch (e2) {
                       setErr(e2 instanceof Error ? e2.message : "পণ্য নিষ্ক্রিয় করা যায়নি");
-                    } finally {
-                      setBusy("");
                     }
                   }}
-                  className="text-xs text-destructive disabled:opacity-40"
+                  className="text-xs text-destructive"
                 >
-                  {busy === p.id ? "অপেক্ষা..." : "নিষ্ক্রিয়"}
+                  নিষ্ক্রিয়
                 </button>
               </span>,
             ])}
@@ -933,7 +777,6 @@ function Stock({ data }: { data: AdminData }) {
   const adjust = useServerFn(adjustStock);
   const [values, setValues] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState("");
 
   const sorted = [...data.products].sort((a, b) => a.stock - b.stock);
 
@@ -960,14 +803,11 @@ function Stock({ data }: { data: AdminData }) {
             onChange={(e) => setValues({ ...values, [p.id]: e.target.value })}
           />,
           <button
-            disabled={busy === p.id}
             onClick={async () => {
               const raw = values[p.id];
               if (raw === undefined || raw === "") return;
               const stock = Number(raw);
               if (!Number.isFinite(stock) || stock < 0) return;
-              if (stock === 0 && !confirmBn(`"${p.name}"-এর স্টক ০ করবেন? পণ্যটি স্টক-শেষ দেখাবে।`)) return;
-              setBusy(p.id);
               setErr("");
               try {
                 await adjust({ data: { id: p.id, stock } });
@@ -976,13 +816,11 @@ function Stock({ data }: { data: AdminData }) {
                 await qc.invalidateQueries({ queryKey: ["products"] });
               } catch (e2) {
                 setErr(e2 instanceof Error ? e2.message : "স্টক বদলানো যায়নি");
-              } finally {
-                setBusy("");
               }
             }}
-            className="border border-line px-3 py-1 text-xs disabled:opacity-40"
+            className="border border-line px-3 py-1 text-xs"
           >
-            {busy === p.id ? "অপেক্ষা..." : "প্রয়োগ"}
+            প্রয়োগ
           </button>,
         ])}
       />
@@ -1009,7 +847,6 @@ function Coupons({ data }: { data: AdminData }) {
   const remove = useServerFn(deleteCoupon);
   const [form, setForm] = useState({ ...emptyCoupon });
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState("");
 
   return (
     <div className="grid gap-5 lg:grid-cols-5">
@@ -1018,9 +855,7 @@ function Coupons({ data }: { data: AdminData }) {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (busy) return;
               setErr("");
-              setBusy("save");
               try {
                 await save({
                   data: {
@@ -1038,8 +873,6 @@ function Coupons({ data }: { data: AdminData }) {
                 await qc.invalidateQueries({ queryKey: ["admin"] });
               } catch (e2) {
                 setErr(e2 instanceof Error ? e2.message : "সেভ করা যায়নি");
-              } finally {
-                setBusy("");
               }
             }}
             className="space-y-2"
@@ -1093,11 +926,8 @@ function Coupons({ data }: { data: AdminData }) {
             </label>
             {err && <p className="text-sm text-destructive">{err}</p>}
             <div className="flex gap-2">
-              <button
-                disabled={!!busy}
-                className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
-              >
-                {busy === "save" ? "সেভ হচ্ছে..." : form.id ? "আপডেট" : "কুপন তৈরি"}
+              <button className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground">
+                {form.id ? "আপডেট" : "কুপন তৈরি"}
               </button>
               {form.id && (
                 <button
@@ -1144,24 +974,18 @@ function Coupons({ data }: { data: AdminData }) {
                   এডিট
                 </button>
                 <button
-                  disabled={busy === c.id}
                   onClick={async () => {
-                    if (!confirmBn(`"${c.code}" কুপনটি বন্ধ করে মুছে ফেলবেন? ক্রেতারা আর এটি ব্যবহার করতে পারবেন না।`))
-                      return;
-                    setBusy(c.id);
                     setErr("");
                     try {
                       await remove({ data: { id: c.id } });
                       await qc.invalidateQueries({ queryKey: ["admin"] });
                     } catch (e2) {
                       setErr(e2 instanceof Error ? e2.message : "কুপন বন্ধ করা যায়নি");
-                    } finally {
-                      setBusy("");
                     }
                   }}
-                  className="text-xs text-destructive disabled:opacity-40"
+                  className="text-xs text-destructive"
                 >
-                  {busy === c.id ? "অপেক্ষা..." : "বন্ধ"}
+                  বন্ধ
                 </button>
               </span>,
             ])}
@@ -1183,7 +1007,6 @@ function Users({ data }: { data: AdminData }) {
   const [page, setPage] = useState(0);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState("");
   const perPage = 20;
 
   const filtered = data.users.filter((u) =>
@@ -1240,17 +1063,9 @@ function Users({ data }: { data: AdminData }) {
               onChange={(e) => setAmounts({ ...amounts, [u.id]: e.target.value })}
             />
             <button
-              disabled={busy === u.id}
               onClick={async () => {
-                const amt = Math.round(Number(amounts[u.id]) * 100) / 100;
+                const amt = Number(amounts[u.id]);
                 if (!Number.isFinite(amt) || amt === 0) return;
-                if (
-                  !confirmBn(
-                    `${u.full_name || "নামহীন"}-এর ওয়ালেটে ${amt > 0 ? taka(amt) + " যোগ" : taka(-amt) + " কেটে নেওয়া"} হবে।\nবর্তমান ব্যালেন্স: ${taka(u.wallet_balance)}। নিশ্চিত?`,
-                  )
-                )
-                  return;
-                setBusy(u.id);
                 setErr("");
                 try {
                   await wallet({ data: { userId: u.id, amount: amt, description: "অ্যাডমিন সমন্বয়" } });
@@ -1258,65 +1073,39 @@ function Users({ data }: { data: AdminData }) {
                   await qc.invalidateQueries({ queryKey: ["admin"] });
                 } catch (e2) {
                   setErr(e2 instanceof Error ? e2.message : "সমন্বয় করা যায়নি");
-                } finally {
-                  setBusy("");
                 }
               }}
-              className="border border-line px-2 py-1 text-xs disabled:opacity-40"
+              className="border border-line px-2 py-1 text-xs"
             >
-              {busy === u.id ? "অপেক্ষা..." : "প্রয়োগ"}
+              প্রয়োগ
             </button>
           </span>,
           <span className="flex flex-wrap gap-2">
             <button
-              disabled={busy === u.id}
               onClick={async () => {
-                if (
-                  !confirmBn(
-                    u.is_active
-                      ? `${u.full_name || "নামহীন"}-কে ইনঅ্যাক্টিভ করবেন? তিনি কমিশন/উত্তোলন সুবিধা পাবেন না।`
-                      : `${u.full_name || "নামহীন"}-কে অ্যাক্টিভ করবেন?`,
-                  )
-                )
-                  return;
-                setBusy(u.id);
                 setErr("");
                 try {
                   await setActive({ data: { userId: u.id, isActive: !u.is_active } });
                   await qc.invalidateQueries({ queryKey: ["admin"] });
                 } catch (e2) {
                   setErr(e2 instanceof Error ? e2.message : "স্ট্যাটাস বদলানো যায়নি");
-                } finally {
-                  setBusy("");
                 }
               }}
-              className="text-xs text-brand disabled:opacity-40"
+              className="text-xs text-brand"
             >
               {u.is_active ? "ইনঅ্যাক্টিভ" : "অ্যাক্টিভ"} করুন
             </button>
             <button
-              disabled={busy === u.id}
               onClick={async () => {
-                if (
-                  !confirmBn(
-                    u.is_admin
-                      ? `${u.full_name || "নামহীন"}-এর অ্যাডমিন অধিকার সরিয়ে নেবেন?`
-                      : `${u.full_name || "নামহীন"}-কে অ্যাডমিন করবেন? তিনি পুরো প্যানেল ও টাকার কাজ করতে পারবেন।`,
-                  )
-                )
-                  return;
-                setBusy(u.id);
                 setErr("");
                 try {
                   await setRole({ data: { userId: u.id, makeAdmin: !u.is_admin } });
                   await qc.invalidateQueries({ queryKey: ["admin"] });
                 } catch (e2) {
                   setErr(e2 instanceof Error ? e2.message : "রোল বদলানো যায়নি");
-                } finally {
-                  setBusy("");
                 }
               }}
-              className="text-xs text-accent disabled:opacity-40"
+              className="text-xs text-accent"
             >
               {u.is_admin ? "অ্যাডমিন সরান" : "অ্যাডমিন করুন"}
             </button>
@@ -1354,7 +1143,6 @@ function Withdrawals({ data }: { data: AdminData }) {
   const qc = useQueryClient();
   const process = useServerFn(processWithdrawal);
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState("pending");
 
   const list = data.withdrawals.filter((w) => filter === "all" || w.status === filter);
@@ -1395,52 +1183,32 @@ function Withdrawals({ data }: { data: AdminData }) {
           w.status === "pending" ? (
             <span className="flex gap-2">
               <button
-                disabled={busy === w.id}
                 onClick={async () => {
-                  if (
-                    !confirmBn(
-                      `${userName(w.user_id)}-এর ${taka(w.amount)} উত্তোলন অনুমোদন করবেন?\nমাধ্যম: ${w.method} · ${w.account_number}\nঅনুমোদন হলে ওয়ালেট থেকে টাকা কেটে যাবে। আগে নিজে টাকা পাঠিয়েছেন তো?`,
-                    )
-                  )
-                    return;
-                  setBusy(w.id);
                   setErr("");
                   try {
                     await process({ data: { id: w.id, approve: true } });
                     await qc.invalidateQueries({ queryKey: ["admin"] });
                   } catch (e2) {
                     setErr(e2 instanceof Error ? e2.message : "প্রসেস করা যায়নি");
-                  } finally {
-                    setBusy("");
                   }
                 }}
-                className="text-xs text-accent disabled:opacity-40"
+                className="text-xs text-accent"
               >
-                {busy === w.id ? "অপেক্ষা..." : "অনুমোদন"}
+                অনুমোদন
               </button>
               <button
-                disabled={busy === w.id}
                 onClick={async () => {
-                  if (
-                    !confirmBn(
-                      `${userName(w.user_id)}-এর ${taka(w.amount)} উত্তোলন বাতিল করবেন?\nটাকা ওয়ালেটেই থেকে যাবে।`,
-                    )
-                  )
-                    return;
-                  setBusy(w.id);
                   setErr("");
                   try {
                     await process({ data: { id: w.id, approve: false } });
                     await qc.invalidateQueries({ queryKey: ["admin"] });
                   } catch (e2) {
                     setErr(e2 instanceof Error ? e2.message : "প্রসেস করা যায়নি");
-                  } finally {
-                    setBusy("");
                   }
                 }}
-                className="text-xs text-destructive disabled:opacity-40"
+                className="text-xs text-destructive"
               >
-                {busy === w.id ? "অপেক্ষা..." : "বাতিল"}
+                বাতিল
               </button>
             </span>
           ) : (
@@ -1607,20 +1375,12 @@ function Notify({ data }: { data: AdminData }) {
   const [userId, setUserId] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
 
   return (
     <Section title="নোটিফিকেশন পাঠান">
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
-          if (
-            !userId &&
-            !confirmBn(`সব ইউজারকে (${data.users.length} জন) এই নোটিফিকেশন পাঠাবেন?\n"${title}"`)
-          )
-            return;
-          setBusy(true);
           setMsg("");
           setErr("");
           try {
@@ -1630,8 +1390,6 @@ function Notify({ data }: { data: AdminData }) {
             setBody("");
           } catch (e2) {
             setErr(e2 instanceof Error ? e2.message : "পাঠানো যায়নি");
-          } finally {
-            setBusy(false);
           }
         }}
         className="max-w-xl space-y-2"
@@ -1654,11 +1412,8 @@ function Notify({ data }: { data: AdminData }) {
         </select>
         {err && <p className="text-sm text-destructive">{err}</p>}
         {msg && <p className="text-sm text-accent">{msg}</p>}
-        <button
-          disabled={busy}
-          className="clip-diag bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
-        >
-          {busy ? "পাঠানো হচ্ছে..." : "পাঠান"}
+        <button className="clip-diag bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground">
+          পাঠান
         </button>
       </form>
     </Section>
@@ -1679,7 +1434,6 @@ function Rules() {
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const values =
     form ??
@@ -1706,12 +1460,9 @@ function Rules() {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
-          setBusy(true);
           setMsg("");
           setErr("");
           try {
-            const res = await send
             const res = await update({
               data: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)])),
             });
@@ -1723,8 +1474,6 @@ function Rules() {
             await qc.invalidateQueries({ queryKey: ["commission-settings"] });
           } catch (e2) {
             setErr(e2 instanceof Error ? e2.message : "সংরক্ষণ করা যায়নি");
-          } finally {
-            setBusy(false);
           }
         }}
         className="space-y-4"
@@ -1741,27 +1490,10 @@ function Rules() {
             </div>
           ))}
         </div>
-        {(() => {
-          const total = [
-            "level1_fixed", "level2_fixed", "level3_fixed", "level4_fixed",
-            "level5_fixed", "level6_fixed", "level7_fixed", "level8_fixed",
-          ].reduce((sum, k) => sum + (Number(values[k]) || 0), 0);
-          return (
-            <p className={`border px-4 py-3 text-sm ${total === 340 ? "border-line text-muted-foreground" : "border-accent text-accent"}`}>
-              ৮ লেভেলের মোট কমিশন: <span className="font-display text-base">{taka(total)}</span>
-              {total === 340
-                ? " (মালিকের নিয়ম ৳৩৪০ = ১০০/৮০/৫০/২০/২০/২০/২০/৩০)"
-                : " — সতর্কতা: মালিকের নিয়ম মোট ৳৩৪০ (১০০/৮০/৫০/২০/২০/২০/২০/৩০)। ইচ্ছা করে বদলালে সংরক্ষণ করুন।"}
-            </p>
-          );
-        })()}
         {err && <p className="text-sm text-destructive">{err}</p>}
         {msg && <p className="text-sm text-accent">{msg}</p>}
-        <button
-          disabled={busy}
-          className="clip-diag bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40"
-        >
-          {busy ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+        <button className="clip-diag bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground">
+          সংরক্ষণ করুন
         </button>
       </form>
     </Section>
