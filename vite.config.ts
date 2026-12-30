@@ -22,7 +22,7 @@ function brandAssetsPlugin(): Plugin {
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = (req.url ?? "").split("?")[0].replace(/^\//, "");
+        const path = ((req.url ?? "").split("?")[0] ?? "").replace(/^\//, "");
         const b64 = assets[path];
         if (!b64) return next();
         res.setHeader(
