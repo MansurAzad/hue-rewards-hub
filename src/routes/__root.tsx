@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { lazy, useEffect, type ReactNode } from "react";
+import { lazy, useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { CartProvider } from "@/lib/cart";
@@ -93,8 +93,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Manrope:wght@400;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap",
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
       { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/icon.svg" },
     ],
   }),
   shellComponent: RootShell,
@@ -118,6 +119,79 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+
+// PWA splash: green leaves sway, a bird flies in and lands on the branch,
+// then the shop appears. ~3s, tap to skip, once per session, and only in
+// standalone (installed app) mode or the very first visit of a session.
+function SplashScreen() {
+  const [gone, setGone] = useState(false);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    let show = false;
+    try {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (window.navigator as { standalone?: boolean }).standalone === true;
+      show = standalone || !sessionStorage.getItem("cartiva-splash-seen");
+      sessionStorage.setItem("cartiva-splash-seen", "1");
+    } catch {
+      show = false;
+    }
+    if (!show) {
+      setGone(true);
+      return;
+    }
+    const fade = setTimeout(() => setFading(true), 2600);
+    const done = setTimeout(() => setGone(true), 3100);
+    return () => {
+      clearTimeout(fade);
+      clearTimeout(done);
+    };
+  }, []);
+
+  if (gone) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Splash বন্ধ করুন"
+      onClick={() => setGone(true)}
+      className={`fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-gradient-to-b from-[#052e16] via-[#14532d] to-[#052e16] transition-opacity duration-500 ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
+    >
+      <svg viewBox="0 0 320 240" className="w-64 max-w-[78vw]" aria-hidden="true">
+        <path d="M30 205 C100 160 190 120 300 78" stroke="#a16207" strokeWidth="9" fill="none" strokeLinecap="round" />
+        <g className="splash-leaf">
+          <path d="M120 158 C78 158 48 128 46 84 C92 86 120 116 120 158 Z" fill="#22c55e" />
+          <path d="M52 90 C76 112 98 134 116 154" stroke="#14532d" strokeWidth="3" fill="none" />
+        </g>
+        <g className="splash-leaf-2">
+          <path d="M215 118 C215 74 244 46 288 44 C286 90 258 118 215 118 Z" fill="#4ade80" />
+          <path d="M282 50 C260 72 240 94 220 114" stroke="#14532d" strokeWidth="3" fill="none" />
+        </g>
+        <g className="splash-float" opacity="0.85">
+          <path d="M70 120 C52 104 50 84 60 66 C78 80 82 102 70 120 Z" fill="#86efac" />
+        </g>
+        <g className="splash-bird">
+          <path d="M138 128 L96 152 L142 152 Z" fill="#16a34a" />
+          <ellipse cx="176" cy="118" rx="42" ry="29" fill="#f8fafc" transform="rotate(-16 176 118)" />
+          <circle cx="214" cy="98" r="20" fill="#f8fafc" />
+          <path d="M232 98 L256 106 L232 114 Z" fill="#f59e0b" />
+          <circle cx="219" cy="93" r="3.6" fill="#052e16" />
+          <path className="splash-wing" d="M148 108 C166 84 198 78 216 92 C196 114 168 120 148 108 Z" fill="#22c55e" />
+          <path d="M172 144 L170 158 M188 142 L188 156" stroke="#f59e0b" strokeWidth="3.4" strokeLinecap="round" />
+        </g>
+      </svg>
+      <span
+        className="splash-name mt-2 text-3xl font-bold uppercase leading-none text-white"
+        style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.06em" }}
+      >
+        Cartiva <span className="text-[#4ade80]">Mart</span>
+      </span>
+      <span className="splash-name mt-2 text-sm text-emerald-100/90">ক্যাশ অন ডেলিভারি · সারা বাংলাদেশে</span>
+    </button>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
@@ -135,7 +209,9 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
       <CartProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        {/* Required: nested routes render here. Removing <SplashScreen />
+        <Outlet /> breaks all child routes. */}
+        <SplashScreen />
         <Outlet />
       </CartProvider>
       </ThemeProvider>

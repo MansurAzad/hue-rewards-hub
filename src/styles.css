@@ -275,3 +275,39 @@
     font-size: 16px;
   }
 }
+
+/* ---- PWA splash: green leaves sway, a bird flies in and lands (~3s) ---- */
+@keyframes splash-leaf-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes splash-leaf-float {
+  0% { transform: translateY(14px) rotate(-8deg); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-16px) rotate(10deg); opacity: 0.9; }
+}
+@keyframes splash-bird-fly {
+  0% { transform: translate(46vw, -16vh) rotate(8deg) scale(0.7); opacity: 0; }
+  18% { opacity: 1; }
+  55% { transform: translate(10vw, -6vh) rotate(-4deg) scale(0.92); }
+  78% { transform: translate(0, 2px) rotate(2deg) scale(1); }
+  88% { transform: translate(0, -3px) rotate(0deg) scale(1); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+}
+@keyframes splash-wing {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-32deg); }
+}
+@keyframes splash-name-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.splash-leaf { transform-origin: 20% 90%; animation: splash-leaf-sway 2.6s ease-in-out infinite; }
+.splash-leaf-2 { transform-origin: 80% 90%; animation: splash-leaf-sway 3.1s ease-in-out infinite reverse; }
+.splash-float { animation: splash-leaf-float 3s ease-in-out infinite; }
+.splash-bird { animation: splash-bird-fly 2.1s cubic-bezier(0.22, 0.8, 0.36, 1) forwards; }
+.splash-wing { transform-origin: 38% 62%; animation: splash-wing 0.34s ease-in-out 6; }
+.splash-name { animation: splash-name-in 0.7s ease-out 0.55s both; }
+@media (prefers-reduced-motion: reduce) {
+  .splash-leaf, .splash-leaf-2, .splash-float, .splash-bird, .splash-wing, .splash-name { animation: none; }
+}
