@@ -124,7 +124,7 @@ function ProfilePage() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-5">
-        <h1 className="font-display text-3xl uppercase text-foreground">
+        <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
           আমার প্রোফাইল <span className="text-brand">/</span>
         </h1>
 
@@ -182,7 +182,7 @@ function ProfilePage() {
 
             <section className="panel-card p-4 sm:p-6">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="font-display uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
+                <p className="font-display uppercase text-muted-foreground">সংরক্ষিত ঠিকানা</p>
                 <button
                   onClick={() =>
                     setDraft({
@@ -191,7 +191,7 @@ function ProfilePage() {
                       phone: profile?.phone ?? "",
                     })
                   }
-                  className="border border-line px-3 py-1.5 text-xs text-foreground hover:border-brand"
+                  className="border border-line px-3 py-1.5 min-h-11 text-sm text-foreground hover:border-brand"
                 >
                   + নতুন ঠিকানা
                 </button>
@@ -204,7 +204,7 @@ function ProfilePage() {
                   <Field label="মোবাইল" value={draft.phone} onChange={(v) => setDraft({ ...draft, phone: v })} />
                   <Field label="শহর/এলাকা" value={draft.city} onChange={(v) => setDraft({ ...draft, city: v })} />
                   <div className="md:col-span-2">
-                    <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <label className="mb-1 block text-xs uppercase text-muted-foreground">
                       সম্পূর্ণ ঠিকানা
                     </label>
                     <textarea
@@ -301,7 +301,7 @@ function ProfilePage() {
             </section>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="font-display uppercase tracking-wide text-muted-foreground">পাসওয়ার্ড পরিবর্তন</p>
+              <p className="font-display uppercase text-muted-foreground">পাসওয়ার্ড পরিবর্তন</p>
               <form onSubmit={submitPassword} className="mt-3 grid gap-3 md:grid-cols-2">
                 <Field
                   label="বর্তমান পাসওয়ার্ড"
@@ -348,7 +348,7 @@ function Field({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+      <label htmlFor={id} className="mb-1 block text-xs uppercase text-muted-foreground">
         {label}
       </label>
       <input

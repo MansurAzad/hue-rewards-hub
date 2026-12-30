@@ -209,8 +209,8 @@ function ProductPage() {
             })()}
           </div>
           <div className="flex flex-col justify-center p-4 sm:p-6 md:p-10">
-            <span className="font-display text-xs uppercase tracking-[0.3em] text-brand">{product.category}</span>
-            <h1 className="mt-2 break-words font-display text-3xl uppercase text-foreground sm:text-4xl">{product.name}</h1>
+            <span className="font-display text-xs uppercase text-brand">{product.category}</span>
+            <h1 className="mt-2 break-words font-display text-2xl uppercase leading-snug text-foreground sm:text-4xl">{product.name}</h1>
             <p className="mt-2">
               <Stars rating={product.rating} />{" "}
               <span className="text-xs text-muted-foreground">
@@ -218,8 +218,8 @@ function ProductPage() {
               </span>
             </p>
             <p className="mt-4 whitespace-pre-line text-muted-foreground">{product.description}</p>
-            <div className="mt-5 flex items-baseline gap-3">
-              <span className="font-display text-3xl text-brand">{taka(product.price)}</span>
+            <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-display text-3xl tabular-nums text-brand">{taka(product.price)}</span>
               {product.compare_at_price ? (
                 <span className="text-sm text-muted-foreground line-through">{taka(product.compare_at_price)}</span>
               ) : null}
@@ -364,7 +364,7 @@ function ProductPage() {
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground">পণ্যটি ডেলিভারি পাওয়ার পরই রিভিউ দেওয়া যাবে।</p>
+              <p className="text-xs text-muted-foreground">পণ্যটি ডেলিভারি পাওয়ার পরই রিভিউ দেওয়া যাবে।</p>
             </form>
           ) : (
             <p className="mt-3 text-sm text-muted-foreground">রিভিউ দিতে লগইন করুন।</p>
@@ -378,7 +378,7 @@ function ProductPage() {
                 <div key={r.id} className="border-b border-line/40 pb-3">
                   <div className="flex items-center justify-between">
                     <p className="font-display text-foreground">{r.reviewer_name || "ক্রেতা"}</p>
-                    <span className="text-[11px] text-muted-foreground">{dateBn(r.created_at)}</span>
+                    <span className="text-xs text-muted-foreground">{dateBn(r.created_at)}</span>
                   </div>
                   <Stars rating={Number(r.rating)} />
                   {r.comment && <p className="mt-1 text-sm text-muted-foreground">{r.comment}</p>}

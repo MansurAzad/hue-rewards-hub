@@ -144,7 +144,7 @@ function AuthPage() {
       <Header />
       <main className="mx-auto max-w-md px-4 py-10 sm:px-5">
         <div className="panel-card p-5 sm:p-6">
-          <h1 className="font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             {title} <span className="text-brand">/</span>
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -236,7 +236,7 @@ function AuthPage() {
             {mode === "login" ? "নতুন অ্যাকাউন্ট খুলুন" : "আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন"}
           </button>
           )}
-          <Link to="/" className="flex min-h-11 items-center justify-center text-center text-xs uppercase tracking-wide text-brand">
+          <Link to="/" className="flex min-h-11 items-center justify-center text-center text-xs uppercase text-brand">
             শপে ফিরে যান
           </Link>
         </div>
@@ -268,7 +268,7 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+      <label htmlFor={id} className="mb-1 block text-xs uppercase text-muted-foreground">
         {label}
       </label>
       <input

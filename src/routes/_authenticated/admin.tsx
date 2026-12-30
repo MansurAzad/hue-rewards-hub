@@ -108,22 +108,22 @@ function AdminPanel() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-5 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             অ্যাডমিন <span className="text-brand">/</span> প্যানেল
           </h1>
-          <Link to="/dashboard" className="font-display text-xs uppercase text-muted-foreground">
+          <Link to="/dashboard" className="flex min-h-11 items-center font-display text-sm uppercase text-muted-foreground">
             ← আমার ড্যাশবোর্ড
           </Link>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {TABS.map(([key, label]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`border px-4 py-2 font-display text-xs uppercase tracking-wide ${
+              className={`min-h-11 shrink-0 whitespace-nowrap border px-4 py-2 font-display text-sm uppercase ${
                 tab === key ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
               }`}
             >
@@ -174,19 +174,19 @@ type AdminData = Awaited<ReturnType<typeof getAdminData>>;
 
 function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
-    <div className="panel-card p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 font-display text-2xl ${tone ?? "text-foreground"}`}>{value}</p>
-      {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+    <div className="panel-card min-w-0 p-3.5 sm:p-4">
+      <p className="text-xs uppercase text-muted-foreground">{label}</p>
+      <p className={`mt-1 break-words font-display text-xl tabular-nums leading-snug sm:text-2xl ${tone ?? "text-foreground"}`}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
 function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="panel-card p-5">
+    <section className="panel-card p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-display uppercase tracking-wide text-muted-foreground">{title}</p>
+        <p className="font-display uppercase text-muted-foreground">{title}</p>
         {action}
       </div>
       {children}
@@ -199,7 +199,7 @@ function CsvButton({ rows, filename }: { rows: Record<string, unknown>[]; filena
     <button
       onClick={() => downloadCsv(filename, rows)}
       disabled={rows.length === 0}
-      className="border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground disabled:opacity-40"
+      className="min-h-11 shrink-0 border border-line px-3 py-1 text-sm uppercase text-muted-foreground disabled:opacity-40"
     >
       CSV ডাউনলোড
     </button>
@@ -242,19 +242,19 @@ function Overview({ data }: { data: AdminData }) {
             : " মোট হিসাবও এই সীমার মধ্যে গণনা করা, তাই কম দেখাতে পারে।"}
         </p>
       )}
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card label="মোট বিক্রয় (ডেলিভারড)" value={taka(s.revenue)} tone="text-accent" />
         <Card label="গড় অর্ডার মূল্য" value={taka(s.aov)} />
         <Card label="চলমান অর্ডার" value={String(s.openOrders)} hint={`ডেলিভারড ${s.deliveredOrders}`} />
         <Card label="বাতিল অর্ডার" value={String(s.cancelledOrders)} tone="text-destructive" />
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card label="মোট ইউজার" value={String(s.totalUsers)} hint={`অ্যাক্টিভ ${s.activeUsers}`} />
         <Card label="কমিশন পরিশোধ" value={taka(s.commissionPaid)} />
         <Card label="ক্যাশব্যাক পরিশোধ" value={taka(s.cashbackPaid)} />
         <Card label="ওয়ালেট দায়" value={taka(s.walletLiability)} tone="text-brand" />
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card label="পেন্ডিং উত্তোলন" value={String(s.pendingWithdrawals)} />
         <Card label="মোট উত্তোলিত" value={taka(s.withdrawnTotal)} />
         <Card label="স্টক কম (≤৫)" value={String(s.lowStock)} tone="text-accent" />
@@ -297,9 +297,9 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">কোনো তথ্য নেই।</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[32rem] text-sm">
         <thead>
-          <tr className="border-b border-line text-left font-display text-[11px] uppercase text-muted-foreground">
+          <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
             {head.map((h) => (
               <th key={h} className="whitespace-nowrap py-2 pr-3">
                 {h}
@@ -442,7 +442,7 @@ function Orders({ data }: { data: AdminData }) {
                     WhatsApp
                   </a>
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {dateTimeBn(o.created_at)} · #{o.id.slice(0, 8)} · {o.is_inside_dhaka ? "ঢাকা" : "ঢাকার বাইরে"}
                 </p>
               </div>
@@ -515,7 +515,7 @@ function Orders({ data }: { data: AdminData }) {
                         setBusy("");
                       }
                     }}
-                    className="border border-line px-2 py-1 text-xs"
+                    className="border border-line px-2 py-1 min-h-11 text-sm"
                     title={
                       o.status === "delivered"
                         ? "কমিশন বাকি থাকলে আবার দেওয়ার চেষ্টা (দুবার যাবে না)"
@@ -525,7 +525,7 @@ function Orders({ data }: { data: AdminData }) {
                     {o.status === "delivered" ? "কমিশন আবার চেষ্টা" : "মেরামত আবার চেষ্টা"}
                   </button>
                 )}
-                <button onClick={() => openOrder(o.id)} className="border border-line px-2 py-1 text-xs">
+                <button onClick={() => openOrder(o.id)} className="border border-line px-2 py-1 min-h-11 text-sm">
                   {openId === o.id ? "বন্ধ" : "বিস্তারিত"}
                 </button>
               </div>
@@ -538,7 +538,7 @@ function Orders({ data }: { data: AdminData }) {
                     <p className="text-sm text-destructive">{detailErr}</p>
                     <button
                       onClick={() => loadDetail(o.id)}
-                      className="border border-line px-3 py-1 text-xs"
+                      className="border border-line px-3 py-1 min-h-11 text-sm"
                     >
                       আবার চেষ্টা করুন
                     </button>
@@ -550,7 +550,7 @@ function Orders({ data }: { data: AdminData }) {
                     <div>
                       <p className="mb-1 font-display text-xs uppercase text-muted-foreground">পণ্য</p>
                       {detail.items.map((it) => (
-                        <div key={it.id} className="flex justify-between text-muted-foreground">
+                        <div key={it.id} className="flex items-start justify-between gap-3 text-muted-foreground">
                           <span>
                             {it.product_name} × {it.quantity}
                           </span>
@@ -568,7 +568,7 @@ function Orders({ data }: { data: AdminData }) {
                       </div>
                       <button
                         onClick={() => window.print()}
-                        className="mt-3 border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground"
+                        className="mt-3 border border-line px-3 py-1 min-h-11 text-sm uppercase text-muted-foreground"
                       >
                         ইনভয়েস প্রিন্ট
                       </button>
@@ -609,7 +609,7 @@ function Orders({ data }: { data: AdminData }) {
           <button
             disabled={page === 0}
             onClick={() => setPage(page - 1)}
-            className="border border-line px-3 py-1 disabled:opacity-40"
+            className="border border-line px-3 py-1 min-h-11 disabled:opacity-40"
           >
             ← আগের
           </button>
@@ -619,7 +619,7 @@ function Orders({ data }: { data: AdminData }) {
           <button
             disabled={page + 1 >= pages}
             onClick={() => setPage(page + 1)}
-            className="border border-line px-3 py-1 disabled:opacity-40"
+            className="border border-line px-3 py-1 min-h-11 disabled:opacity-40"
           >
             পরের →
           </button>
@@ -867,7 +867,7 @@ function Products({ data }: { data: AdminData }) {
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
-            <label className="block text-[11px] uppercase text-muted-foreground">গ্রুপ</label>
+            <label className="block text-xs uppercase text-muted-foreground">গ্রুপ</label>
             <select
               className={inputCls}
               value={form.group_id}
@@ -902,7 +902,7 @@ function Products({ data }: { data: AdminData }) {
                 onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })}
               />
             </div>
-            <label className="block text-[11px] uppercase text-muted-foreground">
+            <label className="block text-xs uppercase text-muted-foreground">
               পণ্যের ছবি (সর্বোচ্চ ১০টি, প্রথমটি প্রধান ছবি)
             </label>
             {form.image_urls.length > 0 && (
@@ -910,7 +910,7 @@ function Products({ data }: { data: AdminData }) {
                 {form.image_urls.map((src, i) => (
                   <div key={`${src}-${i}`} className="flex items-center gap-2 border border-line/60 p-2">
                     <img src={src} alt={`ছবি ${i + 1}`} className="h-16 w-16 shrink-0 bg-white object-contain" />
-                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                       {i === 0 ? "প্রধান ছবি" : `ছবি ${i + 1}`}
                     </span>
                     <button type="button" disabled={i === 0} aria-label="আগে নিন"
@@ -938,7 +938,7 @@ function Products({ data }: { data: AdminData }) {
                 onClick={() => setForm((f) => ({ ...f, image_urls: [...f.image_urls, f.image_url.trim()].slice(0,10), image_url: "" }))}
                 className="min-h-11 shrink-0 border border-line px-3 text-xs disabled:opacity-40">লিংক যোগ</button>
             </div>
-            <label className="block text-[11px] uppercase text-muted-foreground">
+            <label className="block text-xs uppercase text-muted-foreground">
               অথবা ছবি আপলোড করুন (একসঙ্গে একাধিক, প্রতিটি সর্বোচ্চ ৫ MB)
             </label>
             <input
@@ -955,7 +955,7 @@ function Products({ data }: { data: AdminData }) {
             />
             {busy === "upload" && <p className="text-sm text-accent">ছবি আপলোড হচ্ছে, অপেক্ষা করুন...</p>}
             {form.image_urls.length === 0 && (
-              <p className="text-[11px] text-muted-foreground">ছবি না দিলে দোকানে নিরপেক্ষ placeholder ছবি দেখাবে।</p>
+              <p className="text-xs text-muted-foreground">ছবি না দিলে দোকানে নিরপেক্ষ placeholder ছবি দেখাবে।</p>
             )}
             <input
               className={inputCls}
@@ -1060,7 +1060,7 @@ function Products({ data }: { data: AdminData }) {
               <span className="text-foreground">
                 {p.name}
                 {p.is_featured ? " ★" : ""}
-                <span className="block text-[11px] text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
+                <span className="block text-xs text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
                 <select
                   className="mt-1 w-full min-w-32 border border-line bg-ink px-2 py-2 text-xs text-foreground"
                   value={p.group_id ?? ""}
@@ -1214,7 +1214,7 @@ function Stock({ data }: { data: AdminData }) {
                 setBusy("");
               }
             }}
-            className="border border-line px-3 py-1 text-xs disabled:opacity-40"
+            className="border border-line px-3 py-1 min-h-11 text-sm disabled:opacity-40"
           >
             {busy === p.id ? "অপেক্ষা..." : "প্রয়োগ"}
           </button>,
@@ -1310,7 +1310,7 @@ function Coupons({ data }: { data: AdminData }) {
               value={form.max_uses}
               onChange={(e) => setForm({ ...form, max_uses: e.target.value })}
             />
-            <label className="block text-[11px] uppercase text-muted-foreground">মেয়াদ শেষ (ঐচ্ছিক)</label>
+            <label className="block text-xs uppercase text-muted-foreground">মেয়াদ শেষ (ঐচ্ছিক)</label>
             <input
               type="date"
               className={inputCls}
@@ -1459,8 +1459,8 @@ function Users({ data }: { data: AdminData }) {
         rows={view.map((u) => [
           <span className="text-foreground">
             {u.full_name || "নামহীন"}
-            {u.is_admin ? <span className="ml-1 text-[10px] text-accent">ADMIN</span> : null}
-            <span className="block text-[11px] text-muted-foreground">
+            {u.is_admin ? <span className="ml-1 text-xs text-accent">ADMIN</span> : null}
+            <span className="block text-xs text-muted-foreground">
               {u.phone} · {u.referral_code}
             </span>
           </span>,
@@ -1496,7 +1496,7 @@ function Users({ data }: { data: AdminData }) {
                   setBusy("");
                 }
               }}
-              className="border border-line px-2 py-1 text-xs disabled:opacity-40"
+              className="border border-line px-2 py-1 min-h-11 text-sm disabled:opacity-40"
             >
               {busy === u.id ? "অপেক্ষা..." : "প্রয়োগ"}
             </button>
@@ -1562,7 +1562,7 @@ function Users({ data }: { data: AdminData }) {
           <button
             disabled={page === 0}
             onClick={() => setPage(page - 1)}
-            className="border border-line px-3 py-1 disabled:opacity-40"
+            className="border border-line px-3 py-1 min-h-11 disabled:opacity-40"
           >
             ← আগের
           </button>
@@ -1572,7 +1572,7 @@ function Users({ data }: { data: AdminData }) {
           <button
             disabled={page + 1 >= pages}
             onClick={() => setPage(page + 1)}
-            className="border border-line px-3 py-1 disabled:opacity-40"
+            className="border border-line px-3 py-1 min-h-11 disabled:opacity-40"
           >
             পরের →
           </button>
@@ -1736,11 +1736,11 @@ function Reports({ data }: { data: AdminData }) {
       >
         <div className="grid gap-2 md:grid-cols-3">
           <div>
-            <label className="text-[11px] uppercase text-muted-foreground">শুরু</label>
+            <label className="text-xs uppercase text-muted-foreground">শুরু</label>
             <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div>
-            <label className="text-[11px] uppercase text-muted-foreground">শেষ</label>
+            <label className="text-xs uppercase text-muted-foreground">শেষ</label>
             <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
@@ -1965,7 +1965,7 @@ function Rules() {
         <div className="grid gap-3 md:grid-cols-3">
           {RULE_FIELDS.map((f) => (
             <div key={f.key}>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{f.label}</label>
+              <label className="mb-1 block text-xs uppercase text-muted-foreground">{f.label}</label>
               <input
                 className={inputCls}
                 value={values[f.key] ?? ""}
@@ -2075,7 +2075,7 @@ function SiteSettings() {
             <label key={t.key} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-line/60 p-3">
               <span>
                 <span className="block text-sm text-foreground">{t.label}</span>
-                <span className="block text-[11px] text-muted-foreground">{t.hint}</span>
+                <span className="block text-xs text-muted-foreground">{t.hint}</span>
               </span>
               <input
                 type="checkbox"
@@ -2087,7 +2087,7 @@ function SiteSettings() {
           ))}
         </div>
         <div>
-          <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">Default theme (নতুন visitor-এর জন্য)</label>
+          <label className="mb-1 block text-xs uppercase text-muted-foreground">Default theme (নতুন visitor-এর জন্য)</label>
           <select
             className={inputCls}
             value={values["default_theme"] === "light" ? "light" : "dark"}
@@ -2096,12 +2096,12 @@ function SiteSettings() {
             <option value="dark">Dark mode</option>
             <option value="light">Light mode</option>
           </select>
-          <p className="mt-1 text-[11px] text-muted-foreground">Header-এর সূর্য/চাঁদ বাটনে প্রত্যেকে নিজের পছন্দ বেছে নিতে পারবে; সেই পছন্দই থাকবে।</p>
+          <p className="mt-1 text-xs text-muted-foreground">Header-এর সূর্য/চাঁদ বাটনে প্রত্যেকে নিজের পছন্দ বেছে নিতে পারবে; সেই পছন্দই থাকবে।</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {SITE_TEXTS.map((t) => (
             <div key={t.key}>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{t.label}</label>
+              <label className="mb-1 block text-xs uppercase text-muted-foreground">{t.label}</label>
               <div className="flex gap-2">
                 <input className={inputCls} value={values[t.key] ?? ""} maxLength={300}
                   onChange={(e) => setForm({ ...values, [t.key]: e.target.value })} />

@@ -72,23 +72,23 @@ function Dashboard() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-5">
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-5 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             আমার ড্যাশবোর্ড <span className="text-brand">/</span>
           </h1>
-          <div className="flex items-center gap-3 text-xs font-display uppercase tracking-wide">
-            <Link to="/wishlist" className="text-muted-foreground hover:text-foreground">
+          <div className="flex flex-wrap items-center gap-2 font-display text-sm">
+            <Link to="/wishlist" className="flex min-h-11 items-center rounded-xl border border-line px-3 text-muted-foreground hover:text-foreground">
               উইশলিস্ট {data?.wishlistCount ? `(${data.wishlistCount})` : ""}
             </Link>
-            <Link to="/notifications" className="text-muted-foreground hover:text-foreground">
+            <Link to="/notifications" className="flex min-h-11 items-center rounded-xl border border-line px-3 text-muted-foreground hover:text-foreground">
               নোটিফিকেশন {data?.unreadNotifications ? `(${data.unreadNotifications})` : ""}
             </Link>
-            <Link to="/profile" className="text-muted-foreground hover:text-foreground">
+            <Link to="/profile" className="flex min-h-11 items-center rounded-xl border border-line px-3 text-muted-foreground hover:text-foreground">
               প্রোফাইল
             </Link>
             {data?.isAdmin && (
-              <Link to="/admin" className="text-accent">
+              <Link to="/admin" className="flex min-h-11 items-center rounded-xl border border-accent px-3 text-accent">
                 অ্যাডমিন প্যানেল →
               </Link>
             )}
@@ -116,7 +116,7 @@ function Dashboard() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
               <Stat label="মোট খরচ" value={taka(data.stats.spent)} />
               <Stat label="রেফারেল আয়" value={taka(data.stats.referralEarned)} accent />
               <Stat label="ক্যাশব্যাক" value={taka(data.stats.cashback)} accent />
@@ -125,7 +125,7 @@ function Dashboard() {
             </div>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="font-display uppercase tracking-wide text-muted-foreground">আমার রেফারেল লিংক</p>
+              <p className="font-display uppercase text-muted-foreground">আমার রেফারেল লিংক</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <code className="min-w-0 flex-1 break-all border border-line bg-ink px-3 py-2.5 text-sm text-foreground">
                   {referralLink}
@@ -140,7 +140,7 @@ function Dashboard() {
                       setCopied(false);
                     }
                   }}
-                  className="clip-diag min-h-11 bg-accent px-4 py-2.5 font-display text-sm font-bold text-accent-foreground"
+                  className="clip-diag min-h-11 flex-1 bg-accent px-4 py-2.5 font-display text-sm font-bold text-accent-foreground sm:flex-none"
                 >
                   {copied ? "✓ কপি হয়েছে" : "কপি"}
                 </button>
@@ -148,7 +148,7 @@ function Dashboard() {
                   href={`https://wa.me/?text=${encodeURIComponent(`Cartiva Mart-এ ক্যাশ অন ডেলিভারিতে কেনাকাটা করুন: ${referralLink}`)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex min-h-11 items-center border border-line px-4 py-2.5 font-display text-sm text-foreground hover:border-accent"
+                  className="flex min-h-11 flex-1 items-center justify-center border border-line px-4 py-2.5 font-display text-sm text-foreground hover:border-accent sm:flex-none"
                 >
                   WhatsApp-এ পাঠান
                 </a>
@@ -159,15 +159,15 @@ function Dashboard() {
             </section>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+              <p className="mb-3 font-display uppercase text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {data.levels.slice(0, maxLevels).map((l) => (
                   <div key={l.level} className="border border-line bg-ink p-3">
                     <p className="font-display text-xs uppercase text-muted-foreground">লেভেল {l.level}</p>
-                    <p className="font-display text-xl text-foreground">{l.members} জন</p>
-                    <p className="text-[10px] text-muted-foreground">অ্যাক্টিভ: {l.active}</p>
-                    <p className="text-xs text-accent">{taka(l.earned)} আয়</p>
-                    <p className="text-[10px] text-muted-foreground">
+                    <p className="font-display text-xl tabular-nums text-foreground">{l.members} জন</p>
+                    <p className="text-xs text-muted-foreground">অ্যাক্টিভ: {l.active}</p>
+                    <p className="text-sm tabular-nums text-accent">{taka(l.earned)} আয়</p>
+                    <p className="text-xs text-muted-foreground">
                       {settingsToLevelRewards(data.settings).find((r) => r.level === l.level)?.label}
                     </p>
                   </div>
@@ -190,7 +190,7 @@ function Dashboard() {
             <div className="grid gap-5 lg:grid-cols-5">
               <section className="panel-card p-4 sm:p-6 lg:col-span-3">
                 <div className="mb-3 flex items-center justify-between">
-                  <p className="font-display uppercase tracking-wide text-muted-foreground">আমার অর্ডার</p>
+                  <p className="font-display uppercase text-muted-foreground">আমার অর্ডার</p>
                   {data.orders.length > 0 && (
                     <button
                       onClick={() =>
@@ -206,7 +206,7 @@ function Dashboard() {
                           })),
                         )
                       }
-                      className="border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground"
+                      className="min-h-11 shrink-0 border border-line px-3 py-1 text-sm uppercase text-muted-foreground"
                     >
                       CSV
                     </button>
@@ -216,25 +216,25 @@ function Dashboard() {
                   <p className="text-sm text-muted-foreground">এখনো কোনো অর্ডার নেই।</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full min-w-[30rem] text-sm">
                       <thead>
-                        <tr className="border-b border-line text-left font-display text-[11px] uppercase text-muted-foreground">
-                          <th className="py-2">তারিখ</th>
-                          <th className="py-2">মোট</th>
-                          <th className="py-2">স্ট্যাটাস</th>
+                        <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
+                          <th className="whitespace-nowrap py-2 pr-3">তারিখ</th>
+                          <th className="whitespace-nowrap py-2 pr-3">মোট</th>
+                          <th className="whitespace-nowrap py-2 pr-3">স্ট্যাটাস</th>
                           <th className="py-2"></th>
                         </tr>
                       </thead>
                       <tbody className="text-muted-foreground">
                         {data.orders.map((o) => (
                           <tr key={o.id} className="border-b border-line/50">
-                            <td className="py-2">{dateBn(o.created_at)}</td>
-                            <td className="py-2 font-display text-foreground">{taka(o.total)}</td>
-                            <td className={`py-2 ${statusTone(o.status)}`}>
+                            <td className="whitespace-nowrap py-2 pr-3">{dateBn(o.created_at)}</td>
+                            <td className="whitespace-nowrap py-2 pr-3 font-display tabular-nums text-foreground">{taka(o.total)}</td>
+                            <td className={`whitespace-nowrap py-2 pr-3 ${statusTone(o.status)}`}>
                               {ORDER_STATUS_BN[o.status] ?? o.status}
                             </td>
                             <td className="py-2 text-right">
-                              <Link to="/orders/$id" params={{ id: o.id }} className="text-xs text-brand">
+                              <Link to="/orders/$id" params={{ id: o.id }} className="flex min-h-11 items-center justify-end whitespace-nowrap text-sm text-brand">
                                 বিস্তারিত →
                               </Link>
                             </td>
@@ -246,7 +246,7 @@ function Dashboard() {
                 )}
 
                 <div className="mb-3 mt-6 flex items-center justify-between">
-                  <p className="font-display uppercase tracking-wide text-muted-foreground">ওয়ালেট হিস্ট্রি</p>
+                  <p className="font-display uppercase text-muted-foreground">ওয়ালেট হিস্ট্রি</p>
                   {data.transactions.length > 0 && (
                     <button
                       onClick={() =>
@@ -260,7 +260,7 @@ function Dashboard() {
                           })),
                         )
                       }
-                      className="border border-line px-3 py-1 text-[11px] uppercase text-muted-foreground"
+                      className="min-h-11 shrink-0 border border-line px-3 py-1 text-sm uppercase text-muted-foreground"
                     >
                       CSV
                     </button>
@@ -271,12 +271,12 @@ function Dashboard() {
                 ) : (
                   <div className="space-y-1 text-sm">
                     {data.transactions.map((t) => (
-                      <div key={t.id} className="flex justify-between border-b border-line/40 py-1.5">
-                        <span className="text-muted-foreground">
+                      <div key={t.id} className="flex items-start justify-between gap-3 border-b border-line/40 py-2">
+                        <span className="min-w-0 break-words text-muted-foreground">
                           {t.description}
-                          <span className="ml-2 text-[10px] text-muted-foreground/70">{dateBn(t.created_at)}</span>
+                          <span className="ml-2 text-xs text-muted-foreground/70">{dateBn(t.created_at)}</span>
                         </span>
-                        <span className={Number(t.amount) < 0 ? "text-destructive" : "text-accent"}>
+                        <span className={`shrink-0 tabular-nums ${Number(t.amount) < 0 ? "text-destructive" : "text-accent"}`}>
                           {taka(t.amount)}
                         </span>
                       </div>
@@ -285,8 +285,8 @@ function Dashboard() {
                 )}
               </section>
 
-              <section className="panel-card h-fit p-6 lg:col-span-2">
-                <p className="font-display uppercase tracking-wide text-muted-foreground">টাকা উত্তোলন</p>
+              <section className="panel-card h-fit p-4 sm:p-6 lg:col-span-2">
+                <p className="font-display uppercase text-muted-foreground">টাকা উত্তোলন</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   সর্বনিম্ন {taka(minWithdrawal)} · উত্তোলনযোগ্য{" "}
                   {taka(Number(data.profile?.wallet_balance ?? 0) - data.stats.pendingWithdrawal)}
@@ -295,7 +295,7 @@ function Dashboard() {
                   <p className="mt-3 text-sm text-muted-foreground">উত্তোলনের অনুরোধ আপাতত বন্ধ আছে।</p>
                 ) : (
                 <form onSubmit={submitWithdraw} className="mt-3 space-y-3">
-                  <label htmlFor="withdraw-amount" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <label htmlFor="withdraw-amount" className="block text-xs uppercase text-muted-foreground">
                     পরিমাণ
                   </label>
                   <input
@@ -306,7 +306,7 @@ function Dashboard() {
                     placeholder={`পরিমাণ (সর্বনিম্ন ${minWithdrawal})`}
                     className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
-                  <label htmlFor="withdraw-method" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <label htmlFor="withdraw-method" className="block text-xs uppercase text-muted-foreground">
                     মাধ্যম
                   </label>
                   <select
@@ -319,7 +319,7 @@ function Dashboard() {
                     <option value="nagad">নগদ</option>
                     <option value="rocket">রকেট</option>
                   </select>
-                  <label htmlFor="withdraw-account" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <label htmlFor="withdraw-account" className="block text-xs uppercase text-muted-foreground">
                     অ্যাকাউন্ট নম্বর
                   </label>
                   <input
@@ -342,7 +342,7 @@ function Dashboard() {
                 {data.withdrawals.length > 0 && (
                   <div className="mt-4 space-y-1 text-sm">
                     {data.withdrawals.map((w) => (
-                      <div key={w.id} className="flex justify-between border-b border-line/40 py-1.5">
+                      <div key={w.id} className="flex items-start justify-between gap-3 border-b border-line/40 py-2">
                         <span className="text-muted-foreground">
                           {taka(w.amount)} · {w.method}
                         </span>
@@ -365,9 +365,9 @@ function Dashboard() {
 
 function Stat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent?: boolean }) {
   return (
-    <div className="panel-card p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 font-display text-2xl ${accent ? "text-accent" : "text-foreground"}`}>{value}</p>
+    <div className="panel-card min-w-0 p-3.5 sm:p-4">
+      <p className="text-xs uppercase text-muted-foreground">{label}</p>
+      <p className={`mt-1 break-words font-display text-xl tabular-nums leading-snug sm:text-2xl ${accent ? "text-accent" : "text-foreground"}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );

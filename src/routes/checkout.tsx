@@ -137,8 +137,8 @@ function Checkout() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-5">
-        <h1 className="mb-5 font-display text-3xl uppercase text-foreground">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-5 sm:py-8">
+        <h1 className="mb-5 font-display text-2xl uppercase text-foreground sm:text-3xl">
           চেকআউট <span className="text-brand">/</span>
         </h1>
 
@@ -180,20 +180,20 @@ function Checkout() {
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-5">
-            <form onSubmit={submit} className="panel-card space-y-4 p-4 sm:p-6 md:col-span-3">
+            <form onSubmit={submit} className="panel-card order-2 space-y-4 p-4 sm:p-6 md:order-1 md:col-span-3">
               {addressesError && (
                 <ErrorRetry onRetry={() => void refetchAddresses()} message="সংরক্ষিত ঠিকানা লোড করা যায়নি। নিচে ঠিকানা লিখে অর্ডার করতে পারবেন।" />
               )}
               {(addresses ?? []).length > 0 && (
                 <div>
-                  <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">সংরক্ষিত ঠিকানা</p>
+                  <p className="mb-2 text-xs uppercase text-muted-foreground">সংরক্ষিত ঠিকানা</p>
                   <div className="flex flex-wrap gap-2">
                     {(addresses ?? []).map((a) => (
                       <button
                         key={a.id}
                         type="button"
                         onClick={() => applyAddress(a)}
-                        className="border border-line px-3 py-1.5 text-xs text-muted-foreground hover:border-brand hover:text-foreground"
+                        className="min-h-11 max-w-full break-words border border-line px-3 py-1.5 text-left text-sm text-muted-foreground hover:border-brand hover:text-foreground"
                       >
                         {a.label} · {a.phone}
                       </button>
@@ -203,7 +203,7 @@ function Checkout() {
               )}
 
               <div>
-                <label htmlFor="checkout-name" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">নাম</label>
+                <label htmlFor="checkout-name" className="mb-1 block text-xs uppercase text-muted-foreground">নাম</label>
                 <input
                   id="checkout-name"
                   autoComplete="name"
@@ -214,7 +214,7 @@ function Checkout() {
                 />
               </div>
               <div>
-                <label htmlFor="checkout-phone" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-phone" className="mb-1 block text-xs uppercase text-muted-foreground">
                   মোবাইল নম্বর
                 </label>
                 <input
@@ -229,7 +229,7 @@ function Checkout() {
                 />
               </div>
               <div>
-                <label htmlFor="checkout-address" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">ঠিকানা</label>
+                <label htmlFor="checkout-address" className="mb-1 block text-xs uppercase text-muted-foreground">ঠিকানা</label>
                 <textarea
                   id="checkout-address"
                   autoComplete="street-address"
@@ -241,7 +241,7 @@ function Checkout() {
                 />
               </div>
               <div>
-                <label htmlFor="checkout-area" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-area" className="mb-1 block text-xs uppercase text-muted-foreground">
                   ডেলিভারি এলাকা
                 </label>
                 <select
@@ -254,11 +254,11 @@ function Checkout() {
                   <option value="out">ঢাকার বাইরে (৳{getSetting(settings, "delivery_charge_outside")})</option>
                 </select>
                 {freeMin > 0 && (
-                  <p className="mt-1 text-[11px] text-accent">৳{freeMin} বা বেশি অর্ডারে ডেলিভারি ফ্রি।</p>
+                  <p className="mt-1 text-xs text-accent">৳{freeMin} বা বেশি অর্ডারে ডেলিভারি ফ্রি।</p>
                 )}
               </div>
               <div>
-                <label htmlFor="checkout-note" className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">
+                <label htmlFor="checkout-note" className="mb-1 block text-xs uppercase text-muted-foreground">
                   নোট (ঐচ্ছিক)
                 </label>
                 <input
@@ -269,7 +269,7 @@ function Checkout() {
                   className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <label className="flex min-h-11 items-center gap-2.5 text-sm text-muted-foreground">
                 <input type="checkbox" checked={saveAddr} onChange={(e) => setSaveAddr(e.target.checked)} />
                 এই ঠিকানা সংরক্ষণ করুন
               </label>
@@ -285,18 +285,18 @@ function Checkout() {
                 {busy && <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
                 {busy ? "পাঠানো হচ্ছে..." : "অর্ডার কনফার্ম করুন →"}
               </button>
-              <p className="text-center text-[11px] text-muted-foreground">ক্যাশ অন ডেলিভারি — এখন কোনো পেমেন্ট নয়</p>
+              <p className="text-center text-xs text-muted-foreground">ক্যাশ অন ডেলিভারি — এখন কোনো পেমেন্ট নয়</p>
             </form>
 
-            <div className="panel-card h-fit p-4 sm:p-6 md:col-span-2">
+            <div className="panel-card order-1 h-fit p-4 sm:p-6 md:order-2 md:col-span-2">
               <p className="font-display uppercase text-muted-foreground">অর্ডার সামারি</p>
               <div className="mt-3 space-y-2 text-sm">
                 {items.map((i) => (
-                  <div key={i.id} className="flex justify-between text-muted-foreground">
-                    <span>
+                  <div key={i.id} className="flex items-start justify-between gap-3 text-muted-foreground">
+                    <span className="min-w-0 break-words">
                       {i.name} × {i.quantity}
                     </span>
-                    <span className="text-foreground">{taka(i.price * i.quantity)}</span>
+                    <span className="shrink-0 tabular-nums text-foreground">{taka(i.price * i.quantity)}</span>
                   </div>
                 ))}
               </div>
@@ -309,12 +309,12 @@ function Checkout() {
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                     aria-label="কুপন কোড"
                     placeholder="কুপন কোড"
-                    className="flex-1 border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
+                    className="min-h-11 min-w-0 flex-1 border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand"
                   />
                   <button
                     type="button"
                     onClick={applyCoupon}
-                    className="border border-line px-3 py-2 text-xs uppercase text-foreground hover:border-brand"
+                    className="min-h-11 shrink-0 border border-line px-4 py-2 text-sm text-foreground hover:border-brand"
                   >
                     প্রয়োগ
                   </button>
@@ -345,7 +345,7 @@ function Checkout() {
                 )}
                 <div className="flex items-center justify-between border-t border-line pt-2">
                   <span className="font-display uppercase text-muted-foreground">সর্বমোট</span>
-                  <span className="font-display text-2xl text-brand">{taka(grandTotal)}</span>
+                  <span className="font-display text-2xl tabular-nums text-brand">{taka(grandTotal)}</span>
                 </div>
               </div>
             </div>

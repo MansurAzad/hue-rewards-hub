@@ -21,8 +21,8 @@ function CartPage() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-5">
-        <h1 className="mb-5 font-display text-3xl uppercase text-foreground">
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-5 sm:py-8">
+        <h1 className="mb-5 font-display text-2xl uppercase text-foreground sm:text-3xl">
           আপনার কার্ট <span className="text-brand">/</span>
         </h1>
         {items.length === 0 ? (
@@ -35,13 +35,15 @@ function CartPage() {
         ) : (
           <div className="panel-card divide-y divide-line">
             {items.map((i) => (
-              <div key={i.id} className="flex flex-wrap items-center gap-3 p-4 sm:gap-4">
-                <img src={i.image_url || "/images/p1.jpg"} alt={i.name} loading="lazy" decoding="async" width={128} height={128} className="size-16 object-cover" />
+              <div key={i.id} className="flex items-start gap-3 p-4 sm:items-center sm:gap-4">
+                <img src={i.image_url || "/images/p1.jpg"} alt={i.name} loading="lazy" decoding="async" width={128} height={128} className="size-16 shrink-0 rounded-lg bg-white object-contain sm:size-20" />
                 <div className="min-w-0 flex-1">
-                  <p className="break-words font-display text-foreground">{i.name}</p>
-                  <p className="text-sm text-brand">{taka(i.price)}</p>
-                </div>
-                <div className="flex items-center gap-2">
+                  <p className="break-words font-display leading-snug text-foreground">{i.name}</p>
+                  <p className="mt-0.5 text-sm tabular-nums text-brand">
+                    {taka(i.price)}
+                    {i.quantity > 1 && <span className="text-muted-foreground"> × {i.quantity} = {taka(i.price * i.quantity)}</span>}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button onClick={() => setQty(i.id, i.quantity - 1)} aria-label="পরিমাণ কমান" className="min-h-11 min-w-11 border border-line px-3 py-1">
                     −
                   </button>
@@ -49,15 +51,16 @@ function CartPage() {
                   <button onClick={() => setQty(i.id, i.quantity + 1)} aria-label="পরিমাণ বাড়ান" className="min-h-11 min-w-11 border border-line px-3 py-1">
                     +
                   </button>
+                    <button onClick={() => remove(i.id)} className="min-h-11 px-2 text-sm text-destructive">
+                      মুছুন
+                    </button>
+                  </div>
                 </div>
-                <button onClick={() => remove(i.id)} className="min-h-11 text-xs uppercase text-muted-foreground">
-                  মুছুন
-                </button>
               </div>
             ))}
             <div className="flex items-center justify-between p-4">
               <span className="font-display uppercase text-muted-foreground">মোট</span>
-              <span className="font-display text-2xl text-foreground">{taka(total)}</span>
+              <span className="font-display text-2xl tabular-nums text-foreground">{taka(total)}</span>
             </div>
             <div className="p-4">
               <Link

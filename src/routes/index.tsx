@@ -107,8 +107,8 @@ function Index() {
             <div className="absolute -right-16 bottom-0 top-0 w-2/3 -skew-x-12 bg-brand/10" />
             <div className="clip-diag absolute right-24 top-6 h-16 w-16 -skew-x-12 bg-accent" />
             <div className="relative max-w-xl">
-              <p className="mb-3 font-display text-xs uppercase tracking-[0.3em] text-brand">সারা বাংলাদেশে ডেলিভারি</p>
-              <h1 className="font-display text-4xl font-bold uppercase leading-[0.95] text-foreground sm:text-5xl md:text-6xl">
+              <p className="mb-3 font-display text-xs uppercase text-brand">সারা বাংলাদেশে ডেলিভারি</p>
+              <h1 className="font-display text-3xl font-bold uppercase leading-[1.3] text-foreground sm:text-5xl sm:leading-[1.25] md:text-6xl">
                 {site["hero_title"] || "পণ্য হাতে পেয়ে টাকা"}
               </h1>
               <p className="mt-4 max-w-sm text-muted-foreground">
@@ -118,10 +118,10 @@ function Index() {
                 {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <a href="#products" className="clip-diag flex min-h-11 items-center bg-accent px-6 py-3 font-display font-bold tracking-wide text-accent-foreground">
+                <a href="#products" className="clip-diag flex min-h-11 items-center bg-accent px-6 py-3 font-display font-bold text-accent-foreground">
                   এখনই কিনুন
                 </a>
-                <Link to="/dashboard" className="flex min-h-11 items-center border border-line px-6 py-3 font-display tracking-wide text-muted-foreground">
+                <Link to="/dashboard" className="flex min-h-11 items-center border border-line px-6 py-3 font-display text-muted-foreground">
                   রেফারেল আয়
                 </Link>
               </div>
@@ -148,24 +148,24 @@ function Index() {
             <h2 className="font-display text-[1.625rem] font-bold leading-snug text-foreground sm:text-4xl">
               {site["products_title"] || "সব পণ্য"} <span className="text-brand">/</span>
             </h2>
-            <span className="font-display text-sm uppercase tracking-wide text-muted-foreground">
+            <span className="font-display text-sm uppercase text-muted-foreground">
               {filtered.length} / {products.length} টি পণ্য
             </span>
           </div>
 
-          <div className="panel-card grid gap-3 p-4 md:grid-cols-4">
+          <div className="panel-card grid gap-3 p-4 sm:grid-cols-2 md:grid-cols-4">
             <input
               aria-label="পণ্য খুঁজুন"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="পণ্য খুঁজুন..."
-              className="border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand md:col-span-2"
+              className="min-h-11 w-full min-w-0 border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand md:col-span-2"
             />
             <select
               aria-label="সাজান"
               value={sort}
               onChange={(e) => setSort(e.target.value as Sort)}
-              className="border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+              className="min-h-11 w-full min-w-0 border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             >
               <option value="new">নতুন আগে</option>
               <option value="price-asc">দাম: কম থেকে বেশি</option>
@@ -179,7 +179,7 @@ function Index() {
               type="number"
               inputMode="numeric"
               placeholder="সর্বোচ্চ দাম"
-              className="border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+              className="min-h-11 w-full min-w-0 border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
             {site["show_group_filter"] === "1" && (
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
@@ -337,12 +337,12 @@ function ProductCard({
           className="aspect-square w-full bg-white object-contain"
         />
         {p.stock === 0 && (
-          <span className="absolute left-2 top-2 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold text-destructive-foreground">
+          <span className="absolute left-2 top-2 rounded-full bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground">
             স্টক নেই
           </span>
         )}
         {p.stock > 0 && p.stock <= 5 && (
-          <span className="absolute left-2 top-2 rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-accent-foreground">
+          <span className="absolute left-2 top-2 rounded-full bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground">
             মাত্র {p.stock} টি
           </span>
         )}
@@ -359,7 +359,7 @@ function ProductCard({
         {p.review_count > 0 && (
           <p className="mt-1">
             <Stars rating={p.rating} />{" "}
-            <span className="text-[11px] text-muted-foreground">({p.review_count})</span>
+            <span className="text-xs text-muted-foreground">({p.review_count})</span>
           </p>
         )}
         <div className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-2">
