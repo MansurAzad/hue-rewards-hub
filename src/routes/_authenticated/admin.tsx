@@ -110,7 +110,7 @@ function AdminPanel() {
       <Header />
       <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-3xl uppercase text-foreground">
             অ্যাডমিন <span className="text-brand">/</span> প্যানেল
           </h1>
           <Link to="/dashboard" className="font-display text-xs uppercase text-muted-foreground">
@@ -269,7 +269,7 @@ function Overview({ data }: { data: AdminData }) {
               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} />
               <Tooltip
-                contentStyle={{ background: "hsl(var(--ink))", border: "1px solid hsl(var(--line))", fontSize: 12 }}
+                contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
               />
               <Line type="monotone" dataKey="revenue" name="বিক্রয়" stroke="hsl(var(--brand))" strokeWidth={2} />
               <Line type="monotone" dataKey="orders" name="অর্ডার" stroke="hsl(var(--accent))" strokeWidth={2} />
@@ -914,10 +914,10 @@ function Products({ data }: { data: AdminData }) {
                       {i === 0 ? "প্রধান ছবি" : `ছবি ${i + 1}`}
                     </span>
                     <button type="button" disabled={i === 0} aria-label="আগে নিন"
-                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i-1],arr[i]]=[arr[i],arr[i-1]]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
+                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i-1],arr[i]]=[arr[i]!,arr[i-1]!]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
                       className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↑</button>
                     <button type="button" disabled={i === form.image_urls.length - 1} aria-label="পরে নিন"
-                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i+1],arr[i]]=[arr[i],arr[i+1]]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
+                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i+1],arr[i]]=[arr[i]!,arr[i+1]!]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
                       className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↓</button>
                     <button type="button" aria-label="ছবি মুছুন"
                       onClick={() => setForm((f) => { const arr=f.image_urls.filter((_,j)=>j!==i); return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
@@ -1760,7 +1760,7 @@ function Reports({ data }: { data: AdminData }) {
               <XAxis dataKey="name" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} />
               <Tooltip
-                contentStyle={{ background: "hsl(var(--ink))", border: "1px solid hsl(var(--line))", fontSize: 12 }}
+                contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
               />
               <Bar dataKey="quantity" name="বিক্রি" fill="hsl(var(--brand))" />
             </BarChart>
@@ -1782,7 +1782,7 @@ function Reports({ data }: { data: AdminData }) {
                 <XAxis dataKey="level" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} />
                 <Tooltip
-                  contentStyle={{ background: "hsl(var(--ink))", border: "1px solid hsl(var(--line))", fontSize: 12 }}
+                  contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
                 />
                 <Bar dataKey="amount" name="কমিশন" fill="hsl(var(--accent))" />
               </BarChart>
@@ -2085,6 +2085,18 @@ function SiteSettings() {
               />
             </label>
           ))}
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">Default theme (নতুন visitor-এর জন্য)</label>
+          <select
+            className={inputCls}
+            value={values["default_theme"] === "light" ? "light" : "dark"}
+            onChange={(e) => setForm({ ...values, default_theme: e.target.value })}
+          >
+            <option value="dark">Dark mode</option>
+            <option value="light">Light mode</option>
+          </select>
+          <p className="mt-1 text-[11px] text-muted-foreground">Header-এর সূর্য/চাঁদ বাটনে প্রত্যেকে নিজের পছন্দ বেছে নিতে পারবে; সেই পছন্দই থাকবে।</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {SITE_TEXTS.map((t) => (

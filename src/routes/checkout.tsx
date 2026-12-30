@@ -138,7 +138,7 @@ function Checkout() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-5">
-        <h1 className="mb-5 -skew-x-3 font-display text-3xl uppercase text-foreground">
+        <h1 className="mb-5 font-display text-3xl uppercase text-foreground">
           চেকআউট <span className="text-brand">/</span>
         </h1>
 
@@ -173,7 +173,7 @@ function Checkout() {
             <Link
               to="/auth"
               search={{ redirect: "checkout" }}
-              className="clip-diag mt-4 inline-block -skew-x-6 bg-brand px-6 py-3 font-display font-bold text-primary-foreground"
+              className="clip-diag mt-4 inline-block bg-brand px-6 py-3 font-display font-bold text-primary-foreground"
             >
               লগইন / রেজিস্টার
             </Link>
@@ -280,8 +280,9 @@ function Checkout() {
               <button
                 type="submit"
                 disabled={busy}
-                className="clip-diag w-full -skew-x-6 bg-brand py-3.5 font-display text-lg font-bold text-primary-foreground disabled:opacity-60"
+                className="btn-primary w-full py-3.5 text-base sm:text-lg"
               >
+                {busy && <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
                 {busy ? "পাঠানো হচ্ছে..." : "অর্ডার কনফার্ম করুন →"}
               </button>
               <p className="text-center text-[11px] text-muted-foreground">ক্যাশ অন ডেলিভারি — এখন কোনো পেমেন্ট নয়</p>
@@ -300,7 +301,7 @@ function Checkout() {
                 ))}
               </div>
 
-              {site?.coupons_enabled !== "0" && (
+              {site?.["coupons_enabled"] !== "0" && (
               <div className="mt-4 space-y-2">
                 <div className="flex gap-2">
                   <input

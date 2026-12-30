@@ -33,7 +33,7 @@ type Mode = "login" | "signup" | "forgot" | "reset";
 
 function AuthPage() {
   const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
-  const registrationOff = site?.registration_enabled === "0";
+  const registrationOff = site?.["registration_enabled"] === "0";
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useSession();
@@ -144,7 +144,7 @@ function AuthPage() {
       <Header />
       <main className="mx-auto max-w-md px-4 py-10 sm:px-5">
         <div className="panel-card p-5 sm:p-6">
-          <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-3xl uppercase text-foreground">
             {title} <span className="text-brand">/</span>
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -209,7 +209,7 @@ function AuthPage() {
             <button
               type="submit"
               disabled={busy}
-              className="clip-diag min-h-11 w-full -skew-x-6 bg-brand py-3 font-display text-lg font-bold text-primary-foreground disabled:opacity-60"
+              className="btn-primary w-full py-3 text-base sm:text-lg"
             >
               {busy
                 ? "অপেক্ষা করুন..."

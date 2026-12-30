@@ -164,11 +164,11 @@ function ProductPage() {
               return (
                 <>
                   <div
-                    className="relative bg-white"
-                    onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+                    className="relative overflow-hidden rounded-2xl bg-white"
+                    onTouchStart={(e) => setTouchX(e.touches[0]!.clientX)}
                     onTouchEnd={(e) => {
                       if (touchX === null) return;
-                      const dx = e.changedTouches[0].clientX - touchX;
+                      const dx = e.changedTouches[0]!.clientX - touchX;
                       if (dx < -40) setImgIdx(Math.min(images.length - 1, idx + 1));
                       if (dx > 40) setImgIdx(Math.max(0, idx - 1));
                       setTouchX(null);
@@ -210,7 +210,7 @@ function ProductPage() {
           </div>
           <div className="flex flex-col justify-center p-4 sm:p-6 md:p-10">
             <span className="font-display text-xs uppercase tracking-[0.3em] text-brand">{product.category}</span>
-            <h1 className="mt-2 break-words -skew-x-3 font-display text-3xl uppercase text-foreground sm:text-4xl">{product.name}</h1>
+            <h1 className="mt-2 break-words font-display text-3xl uppercase text-foreground sm:text-4xl">{product.name}</h1>
             <p className="mt-2">
               <Stars rating={product.rating} />{" "}
               <span className="text-xs text-muted-foreground">
@@ -252,14 +252,14 @@ function ProductPage() {
                   add(item, qty);
                   navigate({ to: "/checkout" });
                 }}
-                className="clip-diag flex-1 -skew-x-6 bg-brand py-3.5 font-display text-lg font-bold text-primary-foreground disabled:opacity-50"
+                className="btn-primary flex-1 py-3.5 text-base sm:text-lg"
               >
                 এখনই অর্ডার করুন
               </button>
               <button
                 disabled={product.stock === 0}
                 onClick={() => add(item, qty)}
-                className="flex-1 -skew-x-6 border border-line py-3.5 font-display text-lg text-foreground disabled:opacity-50"
+                className="btn-secondary flex-1 py-3.5 text-base sm:text-lg"
               >
                 কার্টে যোগ করুন
               </button>
@@ -390,7 +390,7 @@ function ProductPage() {
 
         {product.related.length > 0 && (
           <section>
-            <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">
+            <h2 className="mb-4 font-display text-2xl uppercase text-foreground">
               একই ক্যাটাগরির পণ্য <span className="text-brand">/</span>
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
@@ -419,16 +419,16 @@ function ProductPage() {
           </section>
         )}
       </main>
-      {site?.show_cta !== "0" && (
+      {site?.["show_cta"] !== "0" && (
         <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-ink/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-          <span className="shrink-0 font-display text-lg text-brand">{taka(product.price)}</span>
+          <span className="shrink-0 font-display text-base font-bold tabular-nums text-brand">{taka(product.price)}</span>
           <button disabled={product.stock === 0} onClick={() => add(item, qty)}
-            className="min-h-11 flex-1 border border-brand py-2 font-display text-sm font-bold text-brand disabled:opacity-50">
+            className="btn-secondary min-w-0 flex-1 px-2 text-sm">
             {product.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
           </button>
           <button disabled={product.stock === 0}
             onClick={() => { add(item, qty); navigate({ to: "/checkout" }); }}
-            className="clip-diag min-h-11 flex-1 bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50">
+            className="btn-primary min-w-0 flex-1 px-2 text-sm">
             {product.stock === 0 ? "স্টক নেই" : "এখনই কিনুন"}
           </button>
         </div>

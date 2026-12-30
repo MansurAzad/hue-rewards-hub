@@ -870,7 +870,7 @@ export const sendNotification = createServerFn({ method: "POST" })
 const SITE_SETTING_KEYS = [
   "show_hero","hero_title","hero_subtitle","show_featured","featured_title",
   "show_products","products_title","show_group_filter","show_footer",
-  "show_benefits","show_how_order","show_faq","show_cta","coupons_enabled","registration_enabled","withdrawals_enabled",
+  "show_benefits","show_how_order","show_faq","show_cta","coupons_enabled","registration_enabled","withdrawals_enabled","default_theme",
 ] as const;
 
 export const saveSiteSettings = createServerFn({ method: "POST" })
@@ -881,7 +881,7 @@ export const saveSiteSettings = createServerFn({ method: "POST" })
       const v = data.settings?.[key];
       if (v === undefined) continue;
       const value = String(v).trim().slice(0, 300);
-      settings[key] = key.endsWith("_title") || key.endsWith("_subtitle") ? value : value === "1" ? "1" : "0";
+      settings[key] = key === "default_theme" ? (value === "light" ? "light" : "dark") : key.endsWith("_title") || key.endsWith("_subtitle") ? value : value === "1" ? "1" : "0";
     }
     return { settings };
   })
