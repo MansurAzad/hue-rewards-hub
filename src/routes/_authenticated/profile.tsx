@@ -125,7 +125,7 @@ function ProfilePage() {
       <Header />
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-5">
         <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
-          আমার প্রোফাইল <span className="text-brand">/</span>
+          আমার প্রোফাইল <span className="min-h-11 px-2 text-brand">/</span>
         </h1>
 
         {isError ? (
@@ -148,7 +148,7 @@ function ProfilePage() {
                   <p className="font-display text-xl text-foreground">{profile?.full_name || "নামহীন"}</p>
                   <p className="text-sm text-muted-foreground">{profile?.email}</p>
                   <p className="text-xs text-muted-foreground">
-                    রেফারেল কোড: <span className="text-brand">{profile?.referral_code}</span> · ওয়ালেট:{" "}
+                    রেফারেল কোড: <span className="min-h-11 px-2 text-brand">{profile?.referral_code}</span> · ওয়ালেট:{" "}
                     <span className="text-accent">{taka(profile?.wallet_balance)}</span>
                   </p>
                 </div>
@@ -258,7 +258,7 @@ function ProfilePage() {
                         <p className="font-display text-foreground">
                           {a.label} {a.is_default && <span className="text-xs text-accent">· ডিফল্ট</span>}
                         </p>
-                        <div className="flex gap-2 text-xs">
+                        <div className="flex shrink-0 gap-1 text-sm">
                           <button
                             onClick={() =>
                               setDraft({
@@ -272,7 +272,7 @@ function ProfilePage() {
                                 is_default: a.is_default,
                               })
                             }
-                            className="text-brand"
+                            className="min-h-11 px-2 text-brand"
                           >
                             এডিট
                           </button>

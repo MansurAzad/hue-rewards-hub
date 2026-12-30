@@ -58,8 +58,8 @@ function NotificationsPage() {
             {(data ?? []).map((n) => (
               <div key={n.id} className={`p-4 ${n.read_at ? "" : "bg-brand/5"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
-                  <div>
-                    <p className="font-display text-foreground">{n.title}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-display text-foreground">{n.title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
                   </div>
                   <span className="whitespace-nowrap text-xs text-muted-foreground">

@@ -172,9 +172,66 @@
     overflow-x: clip;
   }
 
-  img {
+  img,
+  video,
+  svg {
     max-width: 100%;
+  }
+  img,
+  video {
     height: auto;
+  }
+
+  /* Grid/flex children and cards may shrink; nothing pushes the page wide */
+  main,
+  section,
+  form,
+  fieldset {
+    min-width: 0;
+  }
+
+  /* Every button is a comfortable tap target on touch screens */
+  button {
+    min-height: 2.75rem;
+  }
+  /* …except the full-screen splash and drawer backdrop, which size themselves */
+  button.fixed,
+  button.absolute {
+    min-height: 0;
+  }
+
+  /* Wide tables scroll inside their card, never the whole page;
+     the first column stays visible while scrolling sideways. */
+  .table-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .table-scroll th:first-child,
+  .table-scroll td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--panel);
+    box-shadow: 6px 0 8px -6px oklch(0.2 0.02 260 / 0.25);
+  }
+  .table-scroll td {
+    overflow-wrap: anywhere;
+  }
+
+  /* Tab strips scroll sideways with snap instead of wrapping raggedly */
+  .tab-scroll {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tab-scroll > * {
+    scroll-snap-align: start;
   }
 
   /* Long Bangla/English words and URLs must wrap, never push the page wide */
@@ -269,10 +326,12 @@
 
 /* Small screens: 16px form text stops iOS Safari auto-zoom on focus. */
 @media (max-width: 640px) {
+  /* !important: small text-* utility classes on inputs must not
+     re-enable iOS Safari focus auto-zoom. */
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 
@@ -296,21 +355,22 @@
   67% { transform: rotate(1.2deg); }
   78%, 100% { transform: rotate(0deg); }
 }
-/* Bird: flies in from the top-right, settles on the branch, sits,
-   crouches, then flies off to the top-left. */
+/* Bird: flies in from the top-left corner, settles on the branch,
+   sits, crouches, then flies off to the right. One soft, continuous
+   left-to-right motion (the bird faces right throughout). */
 @keyframes splash-bird-fly {
-  0% { transform: translate(200px, -130px) rotate(10deg) scale(0.72); opacity: 0; }
+  0% { transform: translate(-210px, -140px) rotate(-10deg) scale(0.72); opacity: 0; }
   7% { opacity: 1; }
-  20% { transform: translate(82px, -62px) rotate(-3deg) scale(0.9); }
-  30% { transform: translate(24px, -18px) rotate(2deg) scale(0.98); }
+  20% { transform: translate(-88px, -66px) rotate(3deg) scale(0.9); }
+  30% { transform: translate(-26px, -20px) rotate(-2deg) scale(0.98); }
   36% { transform: translate(0, 0) rotate(0deg) scale(1); }
   41% { transform: translate(0, 3px) rotate(0deg) scale(1.02, 0.95); }
   47% { transform: translate(0, -2px) rotate(0deg) scale(1); }
   53%, 60% { transform: translate(0, 0) rotate(0deg) scale(1); }
-  64% { transform: translate(0, 4px) rotate(-5deg) scale(1.02, 0.94); }
-  74% { transform: translate(-78px, -64px) rotate(-11deg) scale(0.94); opacity: 1; }
-  88% { transform: translate(-180px, -138px) rotate(-15deg) scale(0.8); opacity: 1; }
-  97%, 100% { transform: translate(-250px, -178px) rotate(-16deg) scale(0.74); opacity: 0; }
+  64% { transform: translate(0, 4px) rotate(5deg) scale(1.02, 0.94); }
+  74% { transform: translate(82px, -64px) rotate(11deg) scale(0.94); opacity: 1; }
+  88% { transform: translate(186px, -140px) rotate(15deg) scale(0.8); opacity: 1; }
+  97%, 100% { transform: translate(258px, -180px) rotate(16deg) scale(0.74); opacity: 0; }
 }
 /* Wing flaps while flying, folds while sitting, flaps again on take-off. */
 @keyframes splash-wing {

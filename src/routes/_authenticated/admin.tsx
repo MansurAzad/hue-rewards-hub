@@ -108,7 +108,7 @@ function AdminPanel() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl space-y-4 px-3 py-5 sm:space-y-5 sm:px-5 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             অ্যাডমিন <span className="text-brand">/</span> প্যানেল
@@ -118,12 +118,12 @@ function AdminPanel() {
           </Link>
         </div>
 
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className="tab-scroll -mx-3 flex gap-2 px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {TABS.map(([key, label]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`min-h-11 shrink-0 whitespace-nowrap border px-4 py-2 font-display text-sm uppercase ${
+              className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-3.5 py-2 font-display text-sm uppercase sm:px-4 ${
                 tab === key ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
               }`}
             >
@@ -137,7 +137,7 @@ function AdminPanel() {
         ) : tab === "rules" ? (
           <Rules />
         ) : error ? (
-          <div className="panel-card space-y-3 p-8">
+          <div className="panel-card space-y-3 p-5 sm:p-8">
             <p className="text-destructive">ডেটা লোড করা যায়নি।</p>
             <p className="text-sm text-muted-foreground">
               {error.message === "Forbidden" ? "এই পেজ দেখার অনুমতি নেই।" : error.message}
@@ -184,9 +184,9 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
 
 function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="panel-card p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-display uppercase text-muted-foreground">{title}</p>
+    <section className="panel-card min-w-0 p-3.5 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p className="min-w-0 break-words font-display uppercase text-muted-foreground">{title}</p>
         {action}
       </div>
       {children}
@@ -207,7 +207,7 @@ function CsvButton({ rows, filename }: { rows: Record<string, unknown>[]; filena
 }
 
 const inputCls =
-  "w-full border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand";
+  "min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand";
 
 // Bangla confirmation before destructive / money actions, so a stray tap
 // cannot deliver/cancel an order, pay a withdrawal or change a wallet.
@@ -262,17 +262,17 @@ function Overview({ data }: { data: AdminData }) {
       </div>
 
       <Section title="শেষ ৩০ দিনের বিক্রয়">
-        <div className="h-64">
+        <div className="h-56 min-w-0 sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data.reports.byDay}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} />
               <Tooltip
                 contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
               />
-              <Line type="monotone" dataKey="revenue" name="বিক্রয়" stroke="hsl(var(--brand))" strokeWidth={2} />
-              <Line type="monotone" dataKey="orders" name="অর্ডার" stroke="hsl(var(--accent))" strokeWidth={2} />
+              <Line type="monotone" dataKey="revenue" name="বিক্রয়" stroke="var(--brand)" strokeWidth={2} />
+              <Line type="monotone" dataKey="orders" name="অর্ডার" stroke="var(--accent)" strokeWidth={2} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -296,12 +296,12 @@ function Overview({ data }: { data: AdminData }) {
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">কোনো তথ্য নেই।</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[32rem] text-sm">
+    <div className="table-scroll -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+      <table className="w-full min-w-[30rem] text-sm">
         <thead>
           <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
             {head.map((h) => (
-              <th key={h} className="whitespace-nowrap py-2 pr-3">
+              <th key={h} className="whitespace-nowrap py-2 pr-3 first:pl-0">
                 {h}
               </th>
             ))}
@@ -311,7 +311,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-line/40">
               {r.map((c, j) => (
-                <td key={j} className="py-2 pr-3 align-top">
+                <td key={j} className="py-2.5 pr-3 align-top">
                   {c}
                 </td>
               ))}
@@ -393,7 +393,7 @@ function Orders({ data }: { data: AdminData }) {
         />
       }
     >
-      <div className="mb-3 grid gap-2 md:grid-cols-3">
+      <div className="mb-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
         <input
           value={q}
           onChange={(e) => {
@@ -484,7 +484,7 @@ function Orders({ data }: { data: AdminData }) {
                       setBusy("");
                     }
                   }}
-                  className="border border-line bg-ink px-2 py-1 text-xs text-foreground"
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground sm:flex-none"
                 >
                   {ORDER_STATUSES.map((s) => (
                     <option key={s} value={s}>
@@ -908,20 +908,20 @@ function Products({ data }: { data: AdminData }) {
             {form.image_urls.length > 0 && (
               <div className="space-y-2">
                 {form.image_urls.map((src, i) => (
-                  <div key={`${src}-${i}`} className="flex items-center gap-2 border border-line/60 p-2">
-                    <img src={src} alt={`ছবি ${i + 1}`} className="h-16 w-16 shrink-0 bg-white object-contain" />
+                  <div key={`${src}-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-line/60 p-2">
+                    <img src={src} alt={`ছবি ${i + 1}`} className="h-14 w-14 shrink-0 rounded-md bg-white object-contain sm:h-16 sm:w-16" />
                     <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                       {i === 0 ? "প্রধান ছবি" : `ছবি ${i + 1}`}
                     </span>
                     <button type="button" disabled={i === 0} aria-label="আগে নিন"
                       onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i-1],arr[i]]=[arr[i]!,arr[i-1]!]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
-                      className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↑</button>
+                      className="min-h-11 min-w-11 border border-line px-2 text-sm disabled:opacity-40">↑</button>
                     <button type="button" disabled={i === form.image_urls.length - 1} aria-label="পরে নিন"
                       onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i+1],arr[i]]=[arr[i]!,arr[i+1]!]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
-                      className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↓</button>
+                      className="min-h-11 min-w-11 border border-line px-2 text-sm disabled:opacity-40">↓</button>
                     <button type="button" aria-label="ছবি মুছুন"
                       onClick={() => setForm((f) => { const arr=f.image_urls.filter((_,j)=>j!==i); return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
-                      className="min-h-11 border border-line px-2 text-xs text-destructive">মুছুন</button>
+                      className="min-h-11 min-w-11 border border-line px-2 text-sm text-destructive">মুছুন</button>
                   </div>
                 ))}
               </div>
@@ -983,10 +983,10 @@ function Products({ data }: { data: AdminData }) {
             </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
             {msg && <p className="text-sm text-accent">{msg}</p>}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 disabled={!!busy}
-                className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
+                className="clip-diag min-h-11 flex-1 bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:flex-none"
               >
                 {busy === "save" ? "সেভ হচ্ছে..." : form.id ? "আপডেট" : "যোগ করুন"}
               </button>
@@ -994,7 +994,7 @@ function Products({ data }: { data: AdminData }) {
                 <button
                   type="button"
                   onClick={() => setForm({ ...emptyProduct })}
-                  className="border border-line px-4 py-2 text-sm text-muted-foreground"
+                  className="min-h-11 flex-1 border border-line px-4 py-2 text-sm text-muted-foreground sm:flex-none"
                 >
                   বাতিল
                 </button>
@@ -1062,7 +1062,7 @@ function Products({ data }: { data: AdminData }) {
                 {p.is_featured ? " ★" : ""}
                 <span className="block text-xs text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
                 <select
-                  className="mt-1 w-full min-w-32 border border-line bg-ink px-2 py-2 text-xs text-foreground"
+                  className="mt-1 min-h-11 w-full min-w-32 rounded-lg border border-line bg-ink px-2 py-2 text-sm text-foreground"
                   value={p.group_id ?? ""}
                   disabled={busy === `move-${p.id}`}
                   aria-label="পণ্যের গ্রুপ বদলান"
@@ -1188,7 +1188,7 @@ function Stock({ data }: { data: AdminData }) {
           <span className="text-foreground">{p.name}</span>,
           <span className={p.stock === 0 ? "text-destructive" : p.stock <= 5 ? "text-accent" : ""}>{p.stock}</span>,
           <input
-            className="w-24 border border-line bg-ink px-2 py-1 text-sm text-foreground"
+            className="min-h-11 w-24 min-w-0 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground"
             placeholder="নতুন সংখ্যা"
             value={values[p.id] ?? ""}
             onChange={(e) => setValues({ ...values, [p.id]: e.target.value })}
@@ -1326,10 +1326,10 @@ function Coupons({ data }: { data: AdminData }) {
               সক্রিয়
             </label>
             {err && <p className="text-sm text-destructive">{err}</p>}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 disabled={!!busy}
-                className="clip-diag bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
+                className="clip-diag min-h-11 flex-1 bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:flex-none"
               >
                 {busy === "save" ? "সেভ হচ্ছে..." : form.id ? "আপডেট" : "কুপন তৈরি"}
               </button>
@@ -1337,7 +1337,7 @@ function Coupons({ data }: { data: AdminData }) {
                 <button
                   type="button"
                   onClick={() => setForm({ ...emptyCoupon })}
-                  className="border border-line px-4 py-2 text-sm text-muted-foreground"
+                  className="min-h-11 flex-1 border border-line px-4 py-2 text-sm text-muted-foreground sm:flex-none"
                 >
                   বাতিল
                 </button>
@@ -1373,7 +1373,7 @@ function Coupons({ data }: { data: AdminData }) {
                       is_active: c.is_active,
                     })
                   }
-                  className="text-xs text-brand"
+                  className="min-h-11 px-2 text-sm text-brand"
                 >
                   এডিট
                 </button>
@@ -1393,7 +1393,7 @@ function Coupons({ data }: { data: AdminData }) {
                       setBusy("");
                     }
                   }}
-                  className="text-xs text-destructive disabled:opacity-40"
+                  className="min-h-11 px-2 text-sm text-destructive disabled:opacity-40"
                 >
                   {busy === c.id ? "অপেক্ষা..." : "বন্ধ"}
                 </button>
@@ -1468,7 +1468,7 @@ function Users({ data }: { data: AdminData }) {
           u.is_active ? <span className="text-accent">অ্যাক্টিভ</span> : "ইনঅ্যাক্টিভ",
           <span className="flex gap-1">
             <input
-              className="w-20 border border-line bg-ink px-2 py-1 text-sm text-foreground"
+              className="min-h-11 w-20 min-w-0 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground"
               placeholder="±৳"
               value={amounts[u.id] ?? ""}
               onChange={(e) => setAmounts({ ...amounts, [u.id]: e.target.value })}
@@ -1524,7 +1524,7 @@ function Users({ data }: { data: AdminData }) {
                   setBusy("");
                 }
               }}
-              className="text-xs text-brand disabled:opacity-40"
+              className="min-h-11 px-2 text-sm text-brand disabled:opacity-40"
             >
               {u.is_active ? "ইনঅ্যাক্টিভ" : "অ্যাক্টিভ"} করুন
             </button>
@@ -1550,7 +1550,7 @@ function Users({ data }: { data: AdminData }) {
                   setBusy("");
                 }
               }}
-              className="text-xs text-accent disabled:opacity-40"
+              className="min-h-11 px-2 text-sm text-accent disabled:opacity-40"
             >
               {u.is_admin ? "অ্যাডমিন সরান" : "অ্যাডমিন করুন"}
             </button>
@@ -1648,7 +1648,7 @@ function Withdrawals({ data }: { data: AdminData }) {
                     setBusy("");
                   }
                 }}
-                className="text-xs text-accent disabled:opacity-40"
+                className="min-h-11 px-2 text-sm text-accent disabled:opacity-40"
               >
                 {busy === w.id ? "অপেক্ষা..." : "অনুমোদন"}
               </button>
@@ -1672,7 +1672,7 @@ function Withdrawals({ data }: { data: AdminData }) {
                     setBusy("");
                   }
                 }}
-                className="text-xs text-destructive disabled:opacity-40"
+                className="min-h-11 px-2 text-sm text-destructive disabled:opacity-40"
               >
                 {busy === w.id ? "অপেক্ষা..." : "বাতিল"}
               </button>
@@ -1734,7 +1734,7 @@ function Reports({ data }: { data: AdminData }) {
           />
         }
       >
-        <div className="grid gap-2 md:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
           <div>
             <label className="text-xs uppercase text-muted-foreground">শুরু</label>
             <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -1744,7 +1744,7 @@ function Reports({ data }: { data: AdminData }) {
             <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
-        <div className="mt-4 grid gap-3 md:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Card label="অর্ডার সংখ্যা" value={String(inRange.length)} />
           <Card label="ডেলিভারড বিক্রয়" value={taka(revenue)} tone="text-accent" />
           <Card label="ডেলিভারি চার্জ" value={taka(delivery)} />
@@ -1753,16 +1753,16 @@ function Reports({ data }: { data: AdminData }) {
       </Section>
 
       <Section title="সর্বাধিক বিক্রিত পণ্য">
-        <div className="h-64">
+        <div className="h-56 min-w-0 sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data.reports.topProducts}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
               <XAxis dataKey="name" tick={{ fontSize: 10 }} />
               <YAxis tick={{ fontSize: 10 }} />
               <Tooltip
                 contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
               />
-              <Bar dataKey="quantity" name="বিক্রি" fill="hsl(var(--brand))" />
+              <Bar dataKey="quantity" name="বিক্রি" fill="var(--brand)" />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -1775,16 +1775,16 @@ function Reports({ data }: { data: AdminData }) {
         {commissionByLevel.length === 0 ? (
           <p className="text-sm text-muted-foreground">এখনো কোনো কমিশন বিতরণ হয়নি।</p>
         ) : (
-          <div className="h-56">
+          <div className="h-48 min-w-0 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={commissionByLevel}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--line))" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
                 <XAxis dataKey="level" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} />
                 <Tooltip
                   contentStyle={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--foreground)", fontSize: 12 }}
                 />
-                <Bar dataKey="amount" name="কমিশন" fill="hsl(var(--accent))" />
+                <Bar dataKey="amount" name="কমিশন" fill="var(--accent)" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1890,7 +1890,7 @@ function Notify({ data }: { data: AdminData }) {
         {msg && <p className="text-sm text-accent">{msg}</p>}
         <button
           disabled={busy}
-          className="clip-diag bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
+          className="clip-diag min-h-11 w-full bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:w-auto"
         >
           {busy ? "পাঠানো হচ্ছে..." : "পাঠান"}
         </button>
@@ -1923,7 +1923,7 @@ function Rules() {
 
   if (error)
     return (
-      <div className="panel-card space-y-3 p-8">
+      <div className="panel-card space-y-3 p-5 sm:p-8">
         <p className="text-destructive">নিয়ম লোড করা যায়নি।</p>
         <p className="text-sm text-muted-foreground">
           {error.message === "Forbidden" ? "এই পেজ দেখার অনুমতি নেই।" : error.message}
@@ -1962,7 +1962,7 @@ function Rules() {
         }}
         className="space-y-4"
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {RULE_FIELDS.map((f) => (
             <div key={f.key}>
               <label className="mb-1 block text-xs uppercase text-muted-foreground">{f.label}</label>
@@ -1995,7 +1995,7 @@ function Rules() {
         {msg && <p className="text-sm text-accent">{msg}</p>}
         <button
           disabled={busy}
-          className="clip-diag bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40"
+          className="clip-diag min-h-11 w-full bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40 sm:w-auto"
         >
           {busy ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
         </button>
@@ -2043,7 +2043,7 @@ function SiteSettings() {
   const values = form ?? data;
   if (error)
     return (
-      <div className="panel-card space-y-3 p-8">
+      <div className="panel-card space-y-3 p-5 sm:p-8">
         <p className="text-destructive">সেটিংস লোড করা যায়নি।</p>
         <button onClick={() => refetch()} className="border border-line px-4 py-2 text-sm text-foreground">আবার চেষ্টা করুন</button>
       </div>
@@ -2102,7 +2102,7 @@ function SiteSettings() {
           {SITE_TEXTS.map((t) => (
             <div key={t.key}>
               <label className="mb-1 block text-xs uppercase text-muted-foreground">{t.label}</label>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <input className={inputCls} value={values[t.key] ?? ""} maxLength={300}
                   onChange={(e) => setForm({ ...values, [t.key]: e.target.value })} />
                 <button type="button" className="min-h-11 shrink-0 border border-line px-3 text-xs text-muted-foreground"
