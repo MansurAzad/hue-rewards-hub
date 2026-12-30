@@ -302,6 +302,34 @@ export type Database = {
         }
         Relationships: []
       }
+      product_groups: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       product_reviews: {
         Row: {
           comment: string
@@ -350,6 +378,7 @@ export type Database = {
           compare_at_price: number | null
           created_at: string
           description: string
+          group_id: string | null
           id: string
           image_url: string
           is_active: boolean
@@ -362,6 +391,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          group_id?: string | null
           compare_at_price?: number | null
           created_at?: string
           description?: string
@@ -379,6 +409,7 @@ export type Database = {
           compare_at_price?: number | null
           created_at?: string
           description?: string
+          group_id?: string | null
           id?: string
           image_url?: string
           is_active?: boolean
@@ -388,7 +419,15 @@ export type Database = {
           stock?: number
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "products_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "product_groups"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {

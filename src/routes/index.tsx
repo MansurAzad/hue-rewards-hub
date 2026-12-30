@@ -177,6 +177,7 @@ function Index() {
               className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
+              <span className="text-xs text-muted-foreground">গ্রুপ:</span>
               <button
                 onClick={() => setCategory("all")}
                 className={`min-h-11 border px-3 py-1.5 text-xs font-display uppercase sm:min-h-0 ${

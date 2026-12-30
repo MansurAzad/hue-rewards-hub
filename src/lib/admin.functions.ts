@@ -151,8 +151,11 @@ export const getAdminData = createServerFn({ method: "GET" })
         .order("created_at", { ascending: false })
         .limit(200),
       supabase.from("user_roles").select("user_id, role"),
+      supabase.from("product_groups").select("*").order("sort_order").order("name"),
     ]);
-    const failed = results.find((r) => r.error);
+    // Groups are additive (migration 20261231010000); if that table is not
+    // live yet, the panel must still load with an empty group list.
+    const failed = results.slice(0, -1).find((r) => r.error);
     if (failed?.error) throw new Error("অ্যাডমিন ডেটা লোড করা যায়নি: " + failed.error.message);
     const [
       { data: products },
@@ -164,7 +167,9 @@ export const getAdminData = createServerFn({ method: "GET" })
       { data: items },
       { data: reviews },
       { data: roles },
+      groupsResult,
     ] = results;
+    const groupList = groupsResult.error ? [] : (groupsResult.data ?? []);
 
     const orderList = orders ?? [];
     const itemList = items ?? [];
@@ -228,6 +233,7 @@ export const getAdminData = createServerFn({ method: "GET" })
 
     return {
       products: productList,
+      productGroups: groupList,
       orders: orderList,
       orderItems: itemList,
       users: (profiles ?? []).map((p) => ({ ...p, is_admin: adminIds.has(p.id) })),
@@ -302,7 +308,9 @@ export const getAdminOrderDetail = createServerFn({ method: "GET" })
         .eq("order_id", data.id)
         .order("created_at", { ascending: true }),
     ]);
-    const failed = results.find((r) => r.error);
+    // Groups are additive (migration 20261231010000); if that table is not
+    // live yet, the panel must still load with an empty group list.
+    const failed = results.slice(0, -1).find((r) => r.error);
     if (failed?.error) throw new Error("অর্ডারের বিস্তারিত লোড করা যায়নি: " + failed.error.message);
     const [{ data: order }, { data: items }, { data: history }] = results;
     if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
@@ -424,6 +432,7 @@ export const saveProduct = createServerFn({ method: "POST" })
       name: string;
       description: string;
       category: string;
+      group_id?: string | null;
       price: number;
       compare_at_price: number | null;
       image_url: string;
@@ -459,10 +468,44 @@ export const saveProduct = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
+    // Group is the managed form of category: keep products.category in sync
+    // with the group name so the storefront filter keeps working. A typed
+    // category with no group chosen finds or creates that group.
+    let groupId: string | null = data.group_id ?? null;
+    let category = data.category.trim();
+    if (groupId) {
+      const { data: group, error: gErr } = await supabaseAdmin
+        .from("product_groups")
+        .select("id, name")
+        .eq("id", groupId)
+        .maybeSingle();
+      if (gErr) throw new Error(gErr.message);
+      if (!group) throw new Error("নির্বাচিত গ্রুপটি পাওয়া যায়নি, আবার বেছে নিন");
+      category = group.name;
+    } else if (category) {
+      const { data: existing } = await supabaseAdmin
+        .from("product_groups")
+        .select("id, name")
+        .ilike("name", category)
+        .maybeSingle();
+      if (existing) {
+        groupId = existing.id;
+        category = existing.name;
+      } else {
+        const { data: created, error: cErr } = await supabaseAdmin
+          .from("product_groups")
+          .insert({ name: category })
+          .select("id")
+          .single();
+        if (cErr) throw new Error(cErr.message);
+        groupId = created.id;
+      }
+    }
     const row = {
       name: data.name.trim(),
       description: data.description.trim(),
-      category: data.category.trim(),
+      category,
+      group_id: groupId,
       price: Number(data.price),
       compare_at_price: data.compare_at_price ? Number(data.compare_at_price) : null,
       image_url: data.image_url.trim(),
@@ -485,6 +528,157 @@ export const deleteProduct = createServerFn({ method: "POST" })
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("products").update({ is_active: false }).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Permanent delete, guarded: a product that appears in any order can never
+// be hard-deleted (order history must stay intact) — deactivate it instead.
+export const hardDeleteProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { count, error: cErr } = await supabaseAdmin
+      .from("order_items")
+      .select("id", { count: "exact", head: true })
+      .eq("product_id", data.id);
+    if (cErr) throw new Error(cErr.message);
+    if ((count ?? 0) > 0)
+      throw new Error(
+        "এই পণ্যটি অর্ডারে ব্যবহৃত হয়েছে, তাই পুরোপুরি মোছা যাবে না। দোকান থেকে সরাতে 'নিষ্ক্রিয়' করুন।",
+      );
+    const { error } = await supabaseAdmin.from("products").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const setProductActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; is_active: boolean }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin
+      .from("products")
+      .update({ is_active: data.is_active, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Copy a product as a new inactive draft, so the owner can edit the copy
+// without touching the live one.
+export const duplicateProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { data: src, error: sErr } = await supabaseAdmin
+      .from("products")
+      .select("*")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (sErr) throw new Error(sErr.message);
+    if (!src) throw new Error("পণ্যটি পাওয়া যায়নি");
+    const { error } = await supabaseAdmin.from("products").insert({
+      name: `${src.name} (কপি)`.slice(0, 200),
+      description: src.description,
+      category: src.category,
+      group_id: src.group_id,
+      price: src.price,
+      compare_at_price: src.compare_at_price,
+      image_url: src.image_url,
+      stock: src.stock,
+      is_active: false,
+      is_featured: false,
+    });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Move one product to a group (or out of all groups) without opening the
+// full edit form. Category text follows the group name.
+export const setProductGroup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; group_id: string | null }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    let category = "";
+    if (data.group_id) {
+      const { data: group, error: gErr } = await supabaseAdmin
+        .from("product_groups")
+        .select("name")
+        .eq("id", data.group_id)
+        .maybeSingle();
+      if (gErr) throw new Error(gErr.message);
+      if (!group) throw new Error("গ্রুপটি পাওয়া যায়নি");
+      category = group.name;
+    }
+    const { error } = await supabaseAdmin
+      .from("products")
+      .update({ group_id: data.group_id, category, updated_at: new Date().toISOString() })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Create or rename a group. Renaming also updates the category text of its
+// products, so the storefront group filter follows immediately.
+export const saveProductGroup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id?: string; name: string; sort_order?: number; is_active?: boolean }) => {
+    const name = (data.name ?? "").trim();
+    if (name.length < 1 || name.length > 100) throw new Error("গ্রুপের নাম ১-১০০ অক্ষরের মধ্যে দিন");
+    return { ...data, name };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const row = {
+      name: data.name,
+      ...(data.sort_order !== undefined ? { sort_order: Math.floor(Number(data.sort_order) || 0) } : {}),
+      ...(data.is_active !== undefined ? { is_active: data.is_active } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    const dup = await supabaseAdmin
+      .from("product_groups")
+      .select("id")
+      .ilike("name", data.name)
+      .maybeSingle();
+    if (dup.data && dup.data.id !== data.id)
+      throw new Error("এই নামে একটি গ্রুপ আগেই আছে");
+    if (data.id) {
+      const { error } = await supabaseAdmin.from("product_groups").update(row).eq("id", data.id);
+      if (error) throw new Error(error.message);
+      const { error: pErr } = await supabaseAdmin
+        .from("products")
+        .update({ category: data.name })
+        .eq("group_id", data.id);
+      if (pErr) throw new Error(pErr.message);
+    } else {
+      const { error } = await supabaseAdmin.from("product_groups").insert(row);
+      if (error) throw new Error(error.message);
+    }
+    return { ok: true };
+  });
+
+// Delete a group: its products stay, they just leave the group.
+export const deleteProductGroup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error: pErr } = await supabaseAdmin
+      .from("products")
+      .update({ group_id: null, category: "" })
+      .eq("group_id", data.id);
+    if (pErr) throw new Error(pErr.message);
+    const { error } = await supabaseAdmin.from("product_groups").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
