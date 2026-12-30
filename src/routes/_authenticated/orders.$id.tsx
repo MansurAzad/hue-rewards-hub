@@ -73,7 +73,7 @@ function OrderDetailPage() {
                   {STEPS.map((s, i) => (
                     <div key={s} className="flex-1">
                       <div className={`h-1.5 ${i <= stepIndex ? "bg-brand" : "bg-line"}`} />
-                      <p className={`mt-1 text-[10px] ${i <= stepIndex ? "text-brand" : "text-muted-foreground"}`}>
+                      <p className={`mt-1 text-xs ${i <= stepIndex ? "text-brand" : "text-muted-foreground"}`}>
                         {ORDER_STATUS_BN[s]}
                       </p>
                     </div>
@@ -88,10 +88,10 @@ function OrderDetailPage() {
             </section>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">পণ্য</p>
+              <p className="mb-3 font-display uppercase text-muted-foreground">পণ্য</p>
               <div className="space-y-2 text-sm">
                 {data.items.map((it) => (
-                  <div key={it.id} className="flex justify-between border-b border-line/40 pb-1.5">
+                  <div key={it.id} className="flex items-start justify-between gap-3 border-b border-line/40 pb-2">
                     <span className="text-muted-foreground">
                       {it.product_name} × {it.quantity}
                     </span>
@@ -116,7 +116,7 @@ function OrderDetailPage() {
             </section>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="mb-2 font-display uppercase tracking-wide text-muted-foreground">ডেলিভারি তথ্য</p>
+              <p className="mb-2 font-display uppercase text-muted-foreground">ডেলিভারি তথ্য</p>
               <p className="text-sm text-foreground">{order.customer_name}</p>
               <p className="text-sm text-muted-foreground">{order.phone}</p>
               <p className="text-sm text-muted-foreground">{order.address}</p>
@@ -127,13 +127,13 @@ function OrderDetailPage() {
             </section>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="mb-3 font-display uppercase tracking-wide text-muted-foreground">স্ট্যাটাস ইতিহাস</p>
+              <p className="mb-3 font-display uppercase text-muted-foreground">স্ট্যাটাস ইতিহাস</p>
               {data.history.length === 0 ? (
                 <p className="text-sm text-muted-foreground">কোনো রেকর্ড নেই।</p>
               ) : (
                 <div className="space-y-2 text-sm">
                   {data.history.map((h) => (
-                    <div key={h.id} className="flex justify-between border-b border-line/40 pb-1.5">
+                    <div key={h.id} className="flex items-start justify-between gap-3 border-b border-line/40 pb-2">
                       <span className={statusTone(h.status)}>
                         {ORDER_STATUS_BN[h.status] ?? h.status}
                         {h.note ? ` — ${h.note}` : ""}
@@ -147,7 +147,7 @@ function OrderDetailPage() {
 
             {order.status === "pending" && (
               <section className="panel-card p-4 sm:p-6">
-                <p className="font-display uppercase tracking-wide text-muted-foreground">অর্ডার বাতিল</p>
+                <p className="font-display uppercase text-muted-foreground">অর্ডার বাতিল</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <input
                     value={reason}
@@ -185,7 +185,7 @@ function OrderDetailPage() {
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between">
+    <div className="flex items-start justify-between gap-3">
       <span className="text-muted-foreground">{label}</span>
       <span className="text-foreground">{value}</span>
     </div>

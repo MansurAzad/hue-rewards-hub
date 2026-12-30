@@ -31,7 +31,7 @@ function NotificationsPage() {
       <Header />
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-5">
         <div className="flex items-center justify-between">
-          <h1 className="font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             নোটিফিকেশন <span className="text-brand">/</span>
           </h1>
           {unread > 0 && (
@@ -62,7 +62,7 @@ function NotificationsPage() {
                     <p className="font-display text-foreground">{n.title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
                   </div>
-                  <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                  <span className="whitespace-nowrap text-xs text-muted-foreground">
                     {dateTimeBn(n.created_at)}
                   </span>
                 </div>
