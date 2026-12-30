@@ -9,8 +9,8 @@ import { BRAND_ASSETS } from "./scripts/brand-assets.mjs";
 
 // Emits the brand icon/social images (stored as base64 text in
 // scripts/brand-assets.mjs) as real binary files in the build output,
-// and serves them in dev. Paths: /icons/*.png, /images/og-cartiva.png,
-// /favicon.ico — the Cartiva bird-and-leaf mark, no product photos.
+// and serves them in dev. Paths: /icons/*.png, /images/og-cartiva.jpg,
+// /favicon.ico, /images/cartiva-logo.jpg — the owner's Cartiva Mart logo.
 function brandAssetsPlugin(): Plugin {
   const assets = BRAND_ASSETS as Record<string, string>;
   return {
@@ -27,7 +27,7 @@ function brandAssetsPlugin(): Plugin {
         if (!b64) return next();
         res.setHeader(
           "Content-Type",
-          path.endsWith(".ico") ? "image/x-icon" : "image/png",
+          path.endsWith(".ico") ? "image/x-icon" : path.endsWith(".jpg") ? "image/jpeg" : "image/png",
         );
         res.end(Buffer.from(b64, "base64"));
       });

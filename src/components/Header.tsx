@@ -11,6 +11,27 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/lib/theme";
 
+// Wordmark in the style of the owner's logo: dark-green bold "Cartiva"
+// beside white "Mart" on a green rounded pill with a cart.
+export function Wordmark({ className = "text-xl sm:text-2xl" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap font-extrabold leading-none ${className}`}
+      style={{ fontFamily: "'Baloo 2','Hind Siliguri',sans-serif" }}
+    >
+      <span className="text-[#065f2e] dark:text-[#4ade80]">Cartiva</span>
+      <span className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#16a34a] to-[#15803d] px-2 py-1 italic text-white shadow-sm">
+        Mart
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[0.85em]" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="9" cy="20" r="1.6" fill="currentColor" stroke="none" />
+          <circle cx="17" cy="20" r="1.6" fill="currentColor" stroke="none" />
+          <path d="M2 3h3l2.6 12.5a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 7H6" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
 export function Header() {
   const { count } = useCart();
   const { user } = useSession();
@@ -84,18 +105,13 @@ export function Header() {
       <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-1.5 px-2.5 min-[400px]:gap-2 min-[400px]:px-3 sm:h-20 sm:gap-5 sm:px-5">
         <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label="Cartiva Mart — হোম">
           <img
-            src="/icons/cartiva-icon.svg"
+            src="/images/cartiva-logo.jpg"
             alt=""
-            width={48}
-            height={48}
-            className="size-9 shrink-0 rounded-2xl shadow-sm min-[400px]:size-10 sm:size-12"
+            width={56}
+            height={56}
+            className="hidden size-12 shrink-0 rounded-full bg-white object-contain shadow-sm ring-1 ring-line sm:block lg:size-14"
           />
-          <span
-            className="whitespace-nowrap text-base font-bold uppercase leading-none text-foreground min-[400px]:text-lg sm:text-2xl"
-            style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.04em" }}
-          >
-            Cartiva <span className="text-brand">Mart</span>
-          </span>
+          <Wordmark className="text-lg min-[400px]:text-xl sm:text-2xl" />
         </Link>
         <nav className="ml-2 hidden items-center gap-6 font-display text-sm uppercase text-muted-foreground lg:flex">
           <Link to="/" className="[&.active]:text-foreground hover:text-foreground">
@@ -141,29 +157,12 @@ export function Header() {
             >
               সাইন আউট
             </button>
-          ) : (
-            <>
-              <Link
-                to="/auth"
-                search={{ mode: "login" }}
-                className="flex min-h-11 items-center rounded-xl border border-line px-2 py-1.5 text-sm font-semibold text-foreground hover:text-brand min-[400px]:px-2.5 sm:px-3"
-              >
-                লগইন
-              </Link>
-              <Link
-                to="/auth"
-                search={{ mode: "signup" }}
-                className="btn-primary hidden min-h-11 items-center px-3 py-1.5 text-sm sm:flex"
-              >
-                সাইন আপ
-              </Link>
-            </>
-          )}
+          ) : null}
           <button
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Light mode চালু করুন" : "Dark mode চালু করুন"}
             title={theme === "dark" ? "Light mode" : "Dark mode"}
-            className="hidden min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-foreground hover:text-brand sm:flex"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-foreground hover:text-brand"
           >
             {theme === "dark" ? (
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -203,9 +202,7 @@ export function Header() {
           />
           <nav className="absolute right-0 top-0 flex h-dvh w-[88vw] max-w-sm flex-col overflow-y-auto overscroll-contain border-l border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
             <div className="sticky top-0 flex items-center justify-between border-b border-line bg-panel px-4 py-3">
-              <span className="text-lg font-bold uppercase leading-none text-foreground" style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.04em" }}>
-                Cartiva <span className="text-brand">Mart</span>
-              </span>
+<Wordmark className="text-xl" />
               <button
                 onClick={() => setMenuOpen(false)}
                 aria-label="বন্ধ করুন"
@@ -321,7 +318,8 @@ export function Footer() {
     <footer className="mt-10 border-t border-line">
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-3 sm:px-5">
         <div>
-          <p className="font-display text-lg uppercase text-foreground">Cartiva Mart</p>
+          <img src="/images/cartiva-logo.jpg" alt="Cartiva Mart logo" width={120} height={120} loading="lazy" className="size-28 rounded-full bg-white object-contain shadow-sm ring-1 ring-line" />
+          <p className="mt-3"><Wordmark className="text-xl" /></p>
           <p className="mt-2 text-sm text-muted-foreground">
             ক্যাশ অন ডেলিভারিতে কেনাকাটা এবং ৮ লেভেল পর্যন্ত রেফারেল আয়ের সুযোগ।
           </p>

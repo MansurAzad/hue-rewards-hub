@@ -148,6 +148,7 @@ function AuthPage() {
       <Header />
       <main className="mx-auto max-w-md px-4 py-10 sm:px-5">
         <div className="panel-card p-5 sm:p-6">
+          <img src="/images/cartiva-logo.jpg" alt="Cartiva Mart logo" width={128} height={128} className="mx-auto mb-4 size-32 rounded-full bg-white object-contain shadow-sm ring-1 ring-line" />
           <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             {title} <span className="text-brand">/</span>
           </h1>
