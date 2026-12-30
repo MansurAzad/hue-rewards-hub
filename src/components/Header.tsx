@@ -115,7 +115,7 @@ export function Header() {
             to="/cart"
             className="clip-diag flex min-h-11 items-center bg-brand px-3 py-2 font-display text-sm font-bold tracking-wide text-primary-foreground sm:px-4"
           >
-            কার্ট · {count}
+            কার্ট <span className="ml-1 rounded-full bg-white px-1.5 text-xs text-black">{count}</span>
           </Link>
           <button
           onClick={() => setMenuOpen((v) => !v)}

@@ -5,7 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { useSession } from "@/lib/use-session";
 import { banglaError } from "@/lib/errors";
-import { checkReferralCode } from "@/lib/shop.functions";
+import { checkReferralCode, getSiteSettings } from "@/lib/shop.functions";
+import { useQuery } from "@tanstack/react-query";
 
 type Search = { ref?: string; redirect?: string; mode?: string };
 
@@ -31,6 +32,8 @@ export const Route = createFileRoute("/auth")({
 type Mode = "login" | "signup" | "forgot" | "reset";
 
 function AuthPage() {
+  const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
+  const registrationOff = site?.registration_enabled === "0";
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useSession();
@@ -225,12 +228,14 @@ function AuthPage() {
               পাসওয়ার্ড ভুলে গেছেন?
             </button>
           )}
+          {!(registrationOff && mode === "login") && (
           <button
             onClick={() => switchMode(mode === "login" ? "signup" : "login")}
             className="min-h-11 w-full text-sm text-muted-foreground"
           >
             {mode === "login" ? "নতুন অ্যাকাউন্ট খুলুন" : "আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন"}
           </button>
+          )}
           <Link to="/" className="flex min-h-11 items-center justify-center text-center text-xs uppercase tracking-wide text-brand">
             শপে ফিরে যান
           </Link>
