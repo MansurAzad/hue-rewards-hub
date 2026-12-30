@@ -6,6 +6,7 @@ import { Header, Footer } from "@/components/Header";
 import { ErrorRetry, SkeletonRows } from "@/components/QueryState";
 import { banglaError } from "@/lib/errors";
 import { getDashboard, requestWithdrawal } from "@/lib/account.functions";
+import { getSiteSettings } from "@/lib/shop.functions";
 import {
   taka,
   dateBn,
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 function Dashboard() {
   const fetchDashboard = useServerFn(getDashboard);
   const withdraw = useServerFn(requestWithdrawal);
+  const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["dashboard"],
@@ -289,6 +291,9 @@ function Dashboard() {
                   সর্বনিম্ন {taka(minWithdrawal)} · উত্তোলনযোগ্য{" "}
                   {taka(Number(data.profile?.wallet_balance ?? 0) - data.stats.pendingWithdrawal)}
                 </p>
+                {site?.withdrawals_enabled === "0" ? (
+                  <p className="mt-3 text-sm text-muted-foreground">উত্তোলনের অনুরোধ আপাতত বন্ধ আছে।</p>
+                ) : (
                 <form onSubmit={submitWithdraw} className="mt-3 space-y-3">
                   <label htmlFor="withdraw-amount" className="block text-[11px] uppercase tracking-wide text-muted-foreground">
                     পরিমাণ
@@ -332,6 +337,7 @@ function Dashboard() {
                     রিকোয়েস্ট পাঠান
                   </button>
                 </form>
+                )}
 
                 {data.withdrawals.length > 0 && (
                   <div className="mt-4 space-y-1 text-sm">

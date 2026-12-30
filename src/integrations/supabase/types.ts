@@ -79,6 +79,13 @@ export type Database = {
         }
         Relationships: []
       }
+      site_settings: {
+        Row: { key: string; updated_at: string; value: string }
+        ComputedFields: never
+        Insert: { key: string; updated_at?: string; value?: string }
+        Update: { key?: string; updated_at?: string; value?: string }
+        Relationships: []
+      }
       coupons: {
         Row: {
           code: string
@@ -381,6 +388,7 @@ export type Database = {
           group_id: string | null
           id: string
           image_url: string
+          image_urls: string[]
           is_active: boolean
           is_featured: boolean
           name: string
@@ -397,6 +405,7 @@ export type Database = {
           description?: string
           id?: string
           image_url?: string
+          image_urls?: string[]
           is_active?: boolean
           is_featured?: boolean
           name: string
@@ -412,6 +421,7 @@ export type Database = {
           group_id?: string | null
           id?: string
           image_url?: string
+          image_urls?: string[]
           is_active?: boolean
           is_featured?: boolean
           name?: string

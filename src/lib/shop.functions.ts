@@ -4,7 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { FALLBACK_SUPABASE_PUBLISHABLE_KEY, FALLBACK_SUPABASE_URL } from "@/integrations/supabase/public-config";
 
 const PRODUCT_COLUMNS =
-  "id, name, description, category, price, compare_at_price, image_url, stock, is_featured, created_at";
+  "id, name, description, category, price, compare_at_price, image_url, image_urls, stock, is_featured, created_at";
 
 function publicClient() {
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || FALLBACK_SUPABASE_PUBLISHABLE_KEY;
@@ -158,3 +158,34 @@ export const checkReferralCode = createServerFn({ method: "POST" })
       return { known: false, valid: false };
     }
   });
+
+export const SITE_SETTING_DEFAULTS: Record<string, string> = {
+  show_hero: "0",
+  hero_title: "পণ্য হাতে পেয়ে টাকা",
+  hero_subtitle: "কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা।",
+  show_featured: "1",
+  featured_title: "ফিচার্ড",
+  show_products: "1",
+  products_title: "সব পণ্য",
+  show_group_filter: "1",
+  show_footer: "1",
+  show_benefits: "1",
+  show_how_order: "1",
+  show_faq: "1",
+  show_cta: "1",
+  coupons_enabled: "1",
+  registration_enabled: "1",
+  withdrawals_enabled: "1",
+};
+
+export const getSiteSettings = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const { data, error } = await publicClient().from("site_settings").select("key, value");
+    if (error) throw new Error(error.message);
+    const out = { ...SITE_SETTING_DEFAULTS };
+    for (const row of data ?? []) if (row.key in out) out[row.key] = row.value;
+    return out;
+  } catch {
+    return { ...SITE_SETTING_DEFAULTS };
+  }
+});

@@ -436,6 +436,7 @@ export const saveProduct = createServerFn({ method: "POST" })
       price: number;
       compare_at_price: number | null;
       image_url: string;
+      image_urls?: string[];
       stock: number;
       is_active: boolean;
       is_featured: boolean;
@@ -460,9 +461,15 @@ export const saveProduct = createServerFn({ method: "POST" })
       if (image_url.length > 1000) throw new Error("ছবির লিংক অনেক বড়");
       if (image_url && !isSafeImageUrl(image_url))
         throw new Error("ছবির লিংক https:// দিয়ে শুরু হতে হবে, অথবা সাইটের নিজের /images/... পথ দিন");
+      const image_urls = [...new Set((data.image_urls ?? []).map((u) => (u ?? "").trim()).filter(Boolean))];
+      if (image_urls.length > 10) throw new Error("সর্বোচ্চ ১০টি ছবি দেওয়া যাবে");
+      for (const u of image_urls) {
+        if (u.length > 1000 || !isSafeImageUrl(u))
+          throw new Error("প্রতিটি ছবির লিংক https:// দিয়ে শুরু হতে হবে, অথবা সাইটের নিজের /images/... পথ দিন");
+      }
       const stock = Math.floor(Number(data.stock));
       if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) throw new Error("সঠিক স্টক সংখ্যা দিন");
-      return { ...data, name, description, category, image_url, price, stock };
+      return { ...data, name, description, category, image_url: image_urls[0] ?? image_url, image_urls, price, stock };
     },
   )
   .handler(async ({ data, context }) => {
@@ -508,7 +515,8 @@ export const saveProduct = createServerFn({ method: "POST" })
       group_id: groupId,
       price: Number(data.price),
       compare_at_price: data.compare_at_price ? Number(data.compare_at_price) : null,
-      image_url: data.image_url.trim(),
+      image_url: (data.image_urls?.[0] ?? data.image_url).trim(),
+      image_urls: data.image_urls ?? [],
       stock: Math.max(0, Math.floor(Number(data.stock) || 0)),
       is_active: data.is_active,
       is_featured: data.is_featured,
@@ -591,6 +599,7 @@ export const duplicateProduct = createServerFn({ method: "POST" })
       price: src.price,
       compare_at_price: src.compare_at_price,
       image_url: src.image_url,
+      image_urls: src.image_urls ?? [],
       stock: src.stock,
       is_active: false,
       is_featured: false,
@@ -856,4 +865,34 @@ export const sendNotification = createServerFn({ method: "POST" })
       .insert(targets.map((id) => ({ user_id: id, title: data.title, body: data.body, link: "" })));
     if (error) throw new Error(error.message);
     return { ok: true, sent: targets.length };
+  });
+
+const SITE_SETTING_KEYS = [
+  "show_hero","hero_title","hero_subtitle","show_featured","featured_title",
+  "show_products","products_title","show_group_filter","show_footer",
+  "show_benefits","show_how_order","show_faq","show_cta","coupons_enabled","registration_enabled","withdrawals_enabled",
+] as const;
+
+export const saveSiteSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { settings: Record<string, string> }) => {
+    const settings: Record<string, string> = {};
+    for (const key of SITE_SETTING_KEYS) {
+      const v = data.settings?.[key];
+      if (v === undefined) continue;
+      const value = String(v).trim().slice(0, 300);
+      settings[key] = key.endsWith("_title") || key.endsWith("_subtitle") ? value : value === "1" ? "1" : "0";
+    }
+    return { settings };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const rows = Object.entries(data.settings).map(([key, value]) => ({
+      key, value, updated_at: new Date().toISOString(),
+    }));
+    if (rows.length === 0) return { ok: true };
+    const { error } = await supabaseAdmin.from("site_settings").upsert(rows, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });

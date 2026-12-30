@@ -6,7 +6,7 @@ import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
 import { placeOrder, listAddresses, validateCoupon } from "@/lib/account.functions";
-import { getPublicCommissionSettings } from "@/lib/shop.functions";
+import { getPublicCommissionSettings, getSiteSettings } from "@/lib/shop.functions";
 import { taka, deliveryCharge, getSetting } from "@/lib/format";
 import { banglaError } from "@/lib/errors";
 import { ErrorRetry } from "@/components/QueryState";
@@ -34,6 +34,7 @@ function Checkout() {
   const { items, total: subtotal, clear } = useCart();
   const { user, loading } = useSession();
   const { data: settings } = useSuspenseQuery(settingsQuery);
+  const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
   const submitOrder = useServerFn(placeOrder);
   const fetchAddresses = useServerFn(listAddresses);
   const checkCoupon = useServerFn(validateCoupon);
@@ -299,6 +300,7 @@ function Checkout() {
                 ))}
               </div>
 
+              {site?.coupons_enabled !== "0" && (
               <div className="mt-4 space-y-2">
                 <div className="flex gap-2">
                   <input
@@ -323,6 +325,7 @@ function Checkout() {
                   </p>
                 )}
               </div>
+              )}
 
               <div className="mt-4 space-y-1.5 border-t border-line pt-3 text-sm">
                 <div className="flex justify-between">

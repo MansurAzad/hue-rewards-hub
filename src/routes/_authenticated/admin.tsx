@@ -35,7 +35,9 @@ import {
   setUserActive,
   setUserRole,
   sendNotification,
+  saveSiteSettings,
 } from "@/lib/admin.functions";
+import { getSiteSettings } from "@/lib/shop.functions";
 import {
   taka,
   dateBn,
@@ -70,6 +72,7 @@ const TABS = [
   ["reports", "রিপোর্ট"],
   ["notify", "নোটিফিকেশন"],
   ["rules", "রেফারেল নিয়ম"],
+  ["settings", "সেটিংস"],
 ] as const;
 
 type TabKey = (typeof TABS)[number][0];
@@ -129,7 +132,9 @@ function AdminPanel() {
           ))}
         </div>
 
-        {tab === "rules" ? (
+        {tab === "settings" ? (
+          <SiteSettings />
+        ) : tab === "rules" ? (
           <Rules />
         ) : error ? (
           <div className="panel-card space-y-3 p-8">
@@ -635,6 +640,7 @@ const emptyProduct = {
   price: "",
   compare_at_price: "",
   image_url: "",
+  image_urls: [] as string[],
   stock: "100",
   is_active: true,
   is_featured: false,
@@ -714,7 +720,7 @@ function Products({ data }: { data: AdminData }) {
         .upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw new Error(error.message);
       const { data: pub } = supabase.storage.from("product-images").getPublicUrl(path);
-      setForm((f) => ({ ...f, image_url: pub.publicUrl }));
+      setForm((f) => ({ ...f, image_urls: [...f.image_urls, pub.publicUrl].slice(0, 10), image_url: f.image_urls[0] ?? pub.publicUrl }));
       setMsg("ছবি আপলোড হয়েছে। এখন পণ্যটি সেভ করুন।");
     } catch (e2) {
       setErr(
@@ -743,7 +749,8 @@ function Products({ data }: { data: AdminData }) {
           group_id: form.group_id || null,
           price: Number(form.price),
           compare_at_price: form.compare_at_price ? Number(form.compare_at_price) : null,
-          image_url: form.image_url,
+          image_url: form.image_urls[0] ?? form.image_url,
+          image_urls: form.image_urls,
           stock: Number(form.stock),
           is_active: form.is_active,
           is_featured: form.is_featured,
@@ -895,41 +902,60 @@ function Products({ data }: { data: AdminData }) {
                 onChange={(e) => setForm({ ...form, compare_at_price: e.target.value })}
               />
             </div>
-            <input
-              className={inputCls}
-              placeholder="ছবির লিংক (https://... অথবা /images/p1.jpg)"
-              value={form.image_url}
-              maxLength={1000}
-              onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-            />
             <label className="block text-[11px] uppercase text-muted-foreground">
-              অথবা ছবি আপলোড করুন (সর্বোচ্চ ৫ MB)
+              পণ্যের ছবি (সর্বোচ্চ ১০টি, প্রথমটি প্রধান ছবি)
+            </label>
+            {form.image_urls.length > 0 && (
+              <div className="space-y-2">
+                {form.image_urls.map((src, i) => (
+                  <div key={`${src}-${i}`} className="flex items-center gap-2 border border-line/60 p-2">
+                    <img src={src} alt={`ছবি ${i + 1}`} className="h-16 w-16 shrink-0 bg-white object-contain" />
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                      {i === 0 ? "প্রধান ছবি" : `ছবি ${i + 1}`}
+                    </span>
+                    <button type="button" disabled={i === 0} aria-label="আগে নিন"
+                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i-1],arr[i]]=[arr[i],arr[i-1]]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
+                      className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↑</button>
+                    <button type="button" disabled={i === form.image_urls.length - 1} aria-label="পরে নিন"
+                      onClick={() => setForm((f) => { const arr=[...f.image_urls]; [arr[i+1],arr[i]]=[arr[i],arr[i+1]]; return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
+                      className="min-h-11 border border-line px-2 text-xs disabled:opacity-40">↓</button>
+                    <button type="button" aria-label="ছবি মুছুন"
+                      onClick={() => setForm((f) => { const arr=f.image_urls.filter((_,j)=>j!==i); return {...f, image_urls: arr, image_url: arr[0] ?? ""}; })}
+                      className="min-h-11 border border-line px-2 text-xs text-destructive">মুছুন</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                className={inputCls}
+                placeholder="ছবির লিংক যোগ করুন (https://...)"
+                value={form.image_url}
+                maxLength={1000}
+                onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+              />
+              <button type="button" disabled={!form.image_url.trim() || form.image_urls.length >= 10}
+                onClick={() => setForm((f) => ({ ...f, image_urls: [...f.image_urls, f.image_url.trim()].slice(0,10), image_url: "" }))}
+                className="min-h-11 shrink-0 border border-line px-3 text-xs disabled:opacity-40">লিংক যোগ</button>
+            </div>
+            <label className="block text-[11px] uppercase text-muted-foreground">
+              অথবা ছবি আপলোড করুন (একসঙ্গে একাধিক, প্রতিটি সর্বোচ্চ ৫ MB)
             </label>
             <input
               type="file"
+              multiple
               accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               disabled={busy === "upload"}
               onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void uploadImage(f);
+                const files = [...(e.target.files ?? [])];
+                void (async () => { for (const f of files) await uploadImage(f); })();
                 e.target.value = "";
               }}
               className="w-full border border-line bg-ink px-3 py-2 text-sm text-muted-foreground disabled:opacity-40"
             />
             {busy === "upload" && <p className="text-sm text-accent">ছবি আপলোড হচ্ছে, অপেক্ষা করুন...</p>}
-            {form.image_url ? (
-              <img
-                src={form.image_url}
-                alt="পণ্যের ছবির প্রিভিউ"
-                className="h-32 w-32 border border-line object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "/images/placeholder.svg";
-                }}
-              />
-            ) : (
-              <p className="text-[11px] text-muted-foreground">
-                ছবি না দিলে দোকানে নিরপেক্ষ placeholder ছবি দেখাবে।
-              </p>
+            {form.image_urls.length === 0 && (
+              <p className="text-[11px] text-muted-foreground">ছবি না দিলে দোকানে নিরপেক্ষ placeholder ছবি দেখাবে।</p>
             )}
             <input
               className={inputCls}
@@ -1072,7 +1098,8 @@ function Products({ data }: { data: AdminData }) {
                       group_id: p.group_id ?? "",
                       price: String(p.price),
                       compare_at_price: p.compare_at_price ? String(p.compare_at_price) : "",
-                      image_url: p.image_url,
+                      image_url: "",
+                      image_urls: p.image_urls && p.image_urls.length > 0 ? [...p.image_urls] : p.image_url ? [p.image_url] : [],
                       stock: String(p.stock),
                       is_active: p.is_active,
                       is_featured: p.is_featured,
@@ -1971,6 +1998,111 @@ function Rules() {
           className="clip-diag bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40"
         >
           {busy ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+/* ---------------- Site settings ---------------- */
+
+const SITE_TOGGLES: { key: string; label: string; hint: string }[] = [
+  { key: "show_hero", label: "হোমপেজের প্রথম section (হাতে পেয়ে টাকা)", hint: "বন্ধ থাকলে homepage-এ দেখাবে না" },
+  { key: "show_featured", label: "ফিচার্ড পণ্যের section", hint: "homepage-এ ফিচার্ড পণ্য" },
+  { key: "show_products", label: "সব পণ্যের section", hint: "homepage-এর মূল পণ্যের তালিকা" },
+  { key: "show_group_filter", label: "গ্রুপ ফিল্টার", hint: "পণ্যের উপরে গ্রুপ বাছাইয়ের বোতাম" },
+  { key: "show_footer", label: "Footer (নিচের অংশ)", hint: "homepage-এর একদম নিচের অংশ" },
+  { key: "show_benefits", label: "কেন আমাদের থেকে কিনবেন section", hint: "সুবিধার তালিকা" },
+  { key: "show_how_order", label: "কীভাবে অর্ডার করবেন section", hint: "অর্ডারের ধাপ" },
+  { key: "show_faq", label: "সাধারণ প্রশ্ন (FAQ) section", hint: "প্রশ্ন-উত্তর" },
+  { key: "show_cta", label: "কেনার বাটন (কার্টে যোগ / এখনই কিনুন)", hint: "product card ও product page-এর CTA বাটন" },
+  { key: "coupons_enabled", label: "কুপন ব্যবহার", hint: "checkout-এ কুপন কোডের ঘর" },
+  { key: "registration_enabled", label: "নতুন রেজিস্ট্রেশন", hint: "নতুন অ্যাকাউন্ট খোলার অপশন" },
+  { key: "withdrawals_enabled", label: "উত্তোলনের অনুরোধ", hint: "user dashboard-এ টাকা উত্তোলনের ফর্ম" },
+];
+const SITE_TEXTS: { key: string; label: string; def: string }[] = [
+  { key: "hero_title", label: "প্রথম section-এর শিরোনাম", def: "পণ্য হাতে পেয়ে টাকা" },
+  { key: "hero_subtitle", label: "প্রথম section-এর লেখা", def: "কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা।" },
+  { key: "featured_title", label: "ফিচার্ড section-এর শিরোনাম", def: "ফিচার্ড" },
+  { key: "products_title", label: "সব পণ্য section-এর শিরোনাম", def: "সব পণ্য" },
+];
+
+function SiteSettings() {
+  const qc = useQueryClient();
+  const fetchSite = useServerFn(getSiteSettings);
+  const save = useServerFn(saveSiteSettings);
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["site-settings"],
+    queryFn: () => fetchSite(),
+    retry: 1,
+  });
+  const [form, setForm] = useState<Record<string, string> | null>(null);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const values = form ?? data;
+  if (error)
+    return (
+      <div className="panel-card space-y-3 p-8">
+        <p className="text-destructive">সেটিংস লোড করা যায়নি।</p>
+        <button onClick={() => refetch()} className="border border-line px-4 py-2 text-sm text-foreground">আবার চেষ্টা করুন</button>
+      </div>
+    );
+  if (isLoading || !values) return <p className="text-muted-foreground">লোড হচ্ছে...</p>;
+  return (
+    <Section title="সাইট সেটিংস — section ও feature চালু/বন্ধ">
+      <p className="mb-4 text-sm text-muted-foreground">
+        কোন section বা feature বন্ধ করলে তা website থেকে লুকিয়ে যাবে, মুছে যাবে না। পরে যেকোনো সময় আবার চালু করা যাবে।
+        শিরোনাম বদলাতে লেখা edit করুন; “default-এ ফেরান” চাপলে আগের লেখা ফিরে আসবে।
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true); setMsg(""); setErr("");
+          try {
+            await save({ data: { settings: values } });
+            setMsg("সেটিংস সংরক্ষণ হয়েছে। Website-এ এখনই দেখা যাবে।");
+            await qc.invalidateQueries({ queryKey: ["site-settings"] });
+          } catch (e2) {
+            setErr(e2 instanceof Error ? e2.message : "সংরক্ষণ করা যায়নি");
+          } finally { setBusy(false); }
+        }}
+        className="space-y-5"
+      >
+        <div className="grid gap-2 md:grid-cols-2">
+          {SITE_TOGGLES.map((t) => (
+            <label key={t.key} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-line/60 p-3">
+              <span>
+                <span className="block text-sm text-foreground">{t.label}</span>
+                <span className="block text-[11px] text-muted-foreground">{t.hint}</span>
+              </span>
+              <input
+                type="checkbox"
+                className="h-6 w-6 shrink-0"
+                checked={values[t.key] === "1"}
+                onChange={(e) => setForm({ ...values, [t.key]: e.target.checked ? "1" : "0" })}
+              />
+            </label>
+          ))}
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {SITE_TEXTS.map((t) => (
+            <div key={t.key}>
+              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted-foreground">{t.label}</label>
+              <div className="flex gap-2">
+                <input className={inputCls} value={values[t.key] ?? ""} maxLength={300}
+                  onChange={(e) => setForm({ ...values, [t.key]: e.target.value })} />
+                <button type="button" className="min-h-11 shrink-0 border border-line px-3 text-xs text-muted-foreground"
+                  onClick={() => setForm({ ...values, [t.key]: t.def })}>default-এ ফেরান</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {err && <p className="text-sm text-destructive">{err}</p>}
+        {msg && <p className="text-sm text-accent">{msg}</p>}
+        <button disabled={busy} className="clip-diag min-h-11 bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40">
+          {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
         </button>
       </form>
     </Section>

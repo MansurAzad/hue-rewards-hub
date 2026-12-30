@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-ro
 import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { getProduct } from "@/lib/shop.functions";
+import { getProduct, getSiteSettings } from "@/lib/shop.functions";
 import { isWishlisted, toggleWishlist, submitReview, deleteReview } from "@/lib/account.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
@@ -123,7 +123,10 @@ function ProductPage() {
     enabled: !!user,
   });
 
+  const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
   const [qty, setQty] = useState(1);
+  const [imgIdx, setImgIdx] = useState(0);
+  const [touchX, setTouchX] = useState<number | null>(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [rErr, setRErr] = useState("");
@@ -151,15 +154,60 @@ function ProductPage() {
         </nav>
 
         <div className="panel-card grid gap-0 md:grid-cols-2">
-          <img
-            src={product.image_url || "/images/placeholder.svg"}
-            alt={product.name}
-            width={1024}
-            height={1024}
-            fetchPriority="high"
-            decoding="async"
-            className="aspect-square w-full object-cover"
-          />
+          <div>
+            {(() => {
+              const images =
+                product.image_urls && product.image_urls.length > 0
+                  ? product.image_urls
+                  : [product.image_url || "/images/placeholder.svg"];
+              const idx = Math.min(imgIdx, images.length - 1);
+              return (
+                <>
+                  <div
+                    className="relative bg-white"
+                    onTouchStart={(e) => setTouchX(e.touches[0].clientX)}
+                    onTouchEnd={(e) => {
+                      if (touchX === null) return;
+                      const dx = e.changedTouches[0].clientX - touchX;
+                      if (dx < -40) setImgIdx(Math.min(images.length - 1, idx + 1));
+                      if (dx > 40) setImgIdx(Math.max(0, idx - 1));
+                      setTouchX(null);
+                    }}
+                  >
+                    <img
+                      src={images[idx]}
+                      alt={`${product.name} — ছবি ${idx + 1}`}
+                      width={1024}
+                      height={1024}
+                      fetchPriority="high"
+                      decoding="async"
+                      className="aspect-square w-full bg-white object-contain"
+                    />
+                    {images.length > 1 && (
+                      <span className="absolute bottom-2 right-2 bg-black/60 px-2 py-0.5 text-xs text-white">
+                        {idx + 1} / {images.length}
+                      </span>
+                    )}
+                  </div>
+                  {images.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto p-2">
+                      {images.map((src, i) => (
+                        <button
+                          key={`${src}-${i}`}
+                          type="button"
+                          onClick={() => setImgIdx(i)}
+                          aria-label={`ছবি ${i + 1} দেখুন`}
+                          className={`h-16 w-16 shrink-0 border-2 bg-white ${i === idx ? "border-brand" : "border-line"}`}
+                        >
+                          <img src={src} alt="" className="h-full w-full object-contain" loading="lazy" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
           <div className="flex flex-col justify-center p-4 sm:p-6 md:p-10">
             <span className="font-display text-xs uppercase tracking-[0.3em] text-brand">{product.category}</span>
             <h1 className="mt-2 break-words -skew-x-3 font-display text-3xl uppercase text-foreground sm:text-4xl">{product.name}</h1>
@@ -235,6 +283,25 @@ function ProductPage() {
             )}
           </div>
         </div>
+
+        <section className="panel-card space-y-3 p-4 sm:p-6">
+          <h2 className="font-display text-2xl uppercase text-foreground">ডেলিভারি ও নিয়ম</h2>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে টাকা দিন।</li>
+            <li>ঢাকায় ২৪ ঘণ্টা, সারাদেশে ২–৩ দিনে ডেলিভারি।</li>
+            <li>ডেলিভারি চার্জ checkout-এ ঠিকানা অনুযায়ী দেখানো হবে।</li>
+            <li>পণ্যে সমস্যা থাকলে ডেলিভারির সময়ই জানান।</li>
+          </ul>
+          <h3 className="font-display text-lg uppercase text-foreground">সাধারণ প্রশ্ন</h3>
+          <details className="border border-line/60 p-3">
+            <summary className="min-h-11 cursor-pointer text-foreground">অর্ডার কীভাবে করব?</summary>
+            <p className="mt-1 text-sm text-muted-foreground">“এখনই কিনুন” চেপে নাম, মোবাইল আর ঠিকানা দিন, বাকিটা আমরাই পৌঁছে দেব।</p>
+          </details>
+          <details className="border border-line/60 p-3">
+            <summary className="min-h-11 cursor-pointer text-foreground">টাকা কখন দিতে হবে?</summary>
+            <p className="mt-1 text-sm text-muted-foreground">পণ্য হাতে পাওয়ার পর নগদে পরিশোধ করবেন।</p>
+          </details>
+        </section>
 
         <section className="panel-card p-4 sm:p-6">
           <h2 className="font-display text-2xl uppercase text-foreground">রিভিউ ({product.review_count})</h2>
@@ -337,7 +404,7 @@ function ProductPage() {
                       decoding="async"
                       width={1024}
                       height={1024}
-                      className="aspect-square w-full object-cover"
+                      className="aspect-square w-full bg-white object-contain"
                     />
                   </Link>
                   <div className="p-4">
@@ -352,6 +419,21 @@ function ProductPage() {
           </section>
         )}
       </main>
+      {site?.show_cta !== "0" && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-line bg-ink/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+          <span className="shrink-0 font-display text-lg text-brand">{taka(product.price)}</span>
+          <button disabled={product.stock === 0} onClick={() => add(item, qty)}
+            className="min-h-11 flex-1 border border-brand py-2 font-display text-sm font-bold text-brand disabled:opacity-50">
+            {product.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
+          </button>
+          <button disabled={product.stock === 0}
+            onClick={() => { add(item, qty); navigate({ to: "/checkout" }); }}
+            className="clip-diag min-h-11 flex-1 bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50">
+            {product.stock === 0 ? "স্টক নেই" : "এখনই কিনুন"}
+          </button>
+        </div>
+      )}
+      <div className="h-20 md:hidden" />
       <Footer />
     </div>
   );

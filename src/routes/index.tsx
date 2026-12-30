@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { listProducts, getPublicCommissionSettings } from "@/lib/shop.functions";
+import { listProducts, getPublicCommissionSettings, getSiteSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { taka, getSetting } from "@/lib/format";
@@ -16,6 +16,12 @@ const settingsQuery = queryOptions({
   queryKey: ["commission-settings"],
   queryFn: () => getPublicCommissionSettings(),
   staleTime: 120_000,
+});
+
+const siteSettingsQuery = queryOptions({
+  queryKey: ["site-settings"],
+  queryFn: () => getSiteSettings(),
+  staleTime: 0,
 });
 
 export const Route = createFileRoute("/")({
@@ -44,6 +50,7 @@ export const Route = createFileRoute("/")({
     Promise.all([
       context.queryClient.ensureQueryData(productsQuery),
       context.queryClient.ensureQueryData(settingsQuery),
+      context.queryClient.ensureQueryData(siteSettingsQuery),
     ]),
   component: Index,
 });
@@ -53,7 +60,10 @@ type Sort = "new" | "price-asc" | "price-desc" | "rating";
 function Index() {
   const { data: products } = useSuspenseQuery(productsQuery);
   const { data: settings } = useSuspenseQuery(settingsQuery);
+  const { data: site } = useSuspenseQuery(siteSettingsQuery);
   const { add } = useCart();
+  const navigate = useNavigate();
+  const buyNow = (item: { id: string; name: string; price: number; image_url: string }) => { add(item); navigate({ to: "/checkout" }); };
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
@@ -92,56 +102,51 @@ function Index() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-5">
-        <section className="panel-card relative overflow-hidden p-5 sm:p-8 md:p-12">
-          <div className="absolute -right-16 bottom-0 top-0 w-2/3 -skew-x-12 bg-brand/10" />
-          <div className="clip-diag absolute right-24 top-6 h-16 w-16 -skew-x-12 bg-accent" />
-          <div className="relative max-w-xl">
-            <p className="mb-3 font-display text-xs uppercase tracking-[0.3em] text-brand">সারা বাংলাদেশে ডেলিভারি</p>
-            <h1 className="-skew-x-3 font-display text-4xl font-bold uppercase leading-[0.95] text-foreground sm:text-5xl md:text-6xl">
-              পণ্য হাতে
-              <br />
-              <span className="text-brand">পেয়ে টাকা</span>
-            </h1>
-            <p className="mt-4 max-w-sm text-muted-foreground">
-              কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা। {getSetting(settings, "max_levels")} লেভেল পর্যন্ত রেফারেল
-              বোনাস ওয়ালেটে জমা হয় — লেভেল ১-এ ৳{getSetting(settings, "level1_fixed")}, লেভেল ২-এ ৳
-              {getSetting(settings, "level2_fixed")}, লেভেল ৩-এ ৳{getSetting(settings, "level3_fixed")}।
-              {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a
-                href="#products"
-                className="clip-diag flex min-h-11 -skew-x-6 items-center bg-accent px-6 py-3 font-display font-bold tracking-wide text-accent-foreground"
-              >
-                এখনই কিনুন
-              </a>
-              <Link
-                to="/dashboard"
-                className="flex min-h-11 -skew-x-6 items-center border border-line px-6 py-3 font-display tracking-wide text-muted-foreground"
-              >
-                রেফারেল আয়
-              </Link>
+        {site.show_hero === "1" && (
+          <section className="panel-card relative overflow-hidden p-5 sm:p-8 md:p-12">
+            <div className="absolute -right-16 bottom-0 top-0 w-2/3 -skew-x-12 bg-brand/10" />
+            <div className="clip-diag absolute right-24 top-6 h-16 w-16 -skew-x-12 bg-accent" />
+            <div className="relative max-w-xl">
+              <p className="mb-3 font-display text-xs uppercase tracking-[0.3em] text-brand">সারা বাংলাদেশে ডেলিভারি</p>
+              <h1 className="-skew-x-3 font-display text-4xl font-bold uppercase leading-[0.95] text-foreground sm:text-5xl md:text-6xl">
+                {site.hero_title || "পণ্য হাতে পেয়ে টাকা"}
+              </h1>
+              <p className="mt-4 max-w-sm text-muted-foreground">
+                {site.hero_subtitle} {getSetting(settings, "max_levels")} লেভেল পর্যন্ত রেফারেল বোনাস ওয়ালেটে
+                জমা হয় — লেভেল ১-এ ৳{getSetting(settings, "level1_fixed")}, লেভেল ২-এ ৳
+                {getSetting(settings, "level2_fixed")}, লেভেল ৩-এ ৳{getSetting(settings, "level3_fixed")}।
+                {freeMin > 0 ? ` ৳${freeMin}+ অর্ডারে ফ্রি ডেলিভারি।` : ""}
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href="#products" className="clip-diag flex min-h-11 -skew-x-6 items-center bg-accent px-6 py-3 font-display font-bold tracking-wide text-accent-foreground">
+                  এখনই কিনুন
+                </a>
+                <Link to="/dashboard" className="flex min-h-11 -skew-x-6 items-center border border-line px-6 py-3 font-display tracking-wide text-muted-foreground">
+                  রেফারেল আয়
+                </Link>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
-        {featured.length > 0 && (
+        {site.show_featured === "1" && featured.length > 0 && (
           <section>
             <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">
-              ফিচার্ড <span className="text-brand">/</span>
+              {site.featured_title || "ফিচার্ড"} <span className="text-brand">/</span>
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {featured.map((p) => (
-                <ProductCard key={p.id} p={p} onAdd={add} />
+                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site.show_cta !== "0"} />
               ))}
             </div>
           </section>
         )}
 
+        {site.show_products === "1" && (
         <section id="products" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
-              সব পণ্য <span className="text-brand">/</span>
+              {site.products_title || "সব পণ্য"} <span className="text-brand">/</span>
             </h2>
             <span className="font-display text-sm uppercase tracking-wide text-muted-foreground">
               {filtered.length} / {products.length} টি পণ্য
@@ -176,6 +181,7 @@ function Index() {
               placeholder="সর্বোচ্চ দাম"
               className="border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
             />
+            {site.show_group_filter === "1" && (
             <div className="flex flex-wrap items-center gap-2 md:col-span-4">
               <span className="text-xs text-muted-foreground">গ্রুপ:</span>
               <button
@@ -202,6 +208,7 @@ function Index() {
                 শুধু স্টকে আছে
               </label>
             </div>
+            )}
           </div>
 
           {products.length === 0 ? (
@@ -228,14 +235,70 @@ function Index() {
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {filtered.map((p) => (
-                <ProductCard key={p.id} p={p} onAdd={add} />
+                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site.show_cta !== "0"} />
               ))}
             </div>
           )}
         </section>
+        )}
+        {site.show_benefits === "1" && (
+          <section>
+            <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">কেন আমাদের থেকে কিনবেন <span className="text-brand">/</span></h2>
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+              {[
+                ["ক্যাশ অন ডেলিভারি", "পণ্য হাতে পেয়ে তারপর টাকা দিন, আগে পেমেন্ট লাগবে না।"],
+                ["সারা দেশে ডেলিভারি", "ঢাকায় ২৪ ঘণ্টা, সারাদেশে ২–৩ দিনে পৌঁছে যাবে।"],
+                ["সহজ অর্ডার", "শুধু নাম, মোবাইল নম্বর আর ঠিকানা দিলেই অর্ডার হয়ে যাবে।"],
+                ["রেফারেলে আয়", "বন্ধুদের রেফার করে ওয়ালেটে বোনাস জমাতে পারবেন।"],
+              ].map(([t, d]) => (
+                <div key={t} className="panel-card p-4">
+                  <p className="font-display text-lg text-brand">{t}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {site.show_how_order === "1" && (
+          <section>
+            <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">কীভাবে অর্ডার করবেন <span className="text-brand">/</span></h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                ["১. পণ্য বেছে নিন", "পছন্দের package-এ “এখনই কিনুন” বা “কার্টে যোগ করুন” চাপুন।"],
+                ["২. তথ্য দিন", "নাম, মোবাইল নম্বর আর ডেলিভারির ঠিকানা লিখুন।"],
+                ["৩. হাতে পেয়ে টাকা দিন", "ডেলিভারি পাওয়ার পর নগদে মূল্য পরিশোধ করুন।"],
+              ].map(([t, d]) => (
+                <div key={t} className="panel-card p-4">
+                  <p className="font-display text-lg text-brand">{t}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{d}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {site.show_faq === "1" && (
+          <section>
+            <h2 className="mb-4 -skew-x-3 font-display text-2xl uppercase text-foreground">সাধারণ প্রশ্ন <span className="text-brand">/</span></h2>
+            <div className="space-y-2">
+              {[
+                ["ডেলিভারি পেতে কত দিন লাগবে?", "ঢাকায় সাধারণত ২৪ ঘণ্টা, ঢাকার বাইরে ২–৩ দিন।"],
+                ["টাকা কখন দিতে হবে?", "পণ্য হাতে পাওয়ার পর ক্যাশ অন ডেলিভারিতে টাকা দেবেন।"],
+                ["অর্ডার করতে কি অ্যাকাউন্ট লাগবে?", "না, নাম, মোবাইল আর ঠিকানা দিলেই অর্ডার করা যাবে। রেফারেল আয়ের জন্য অ্যাকাউন্ট খুলুন।"],
+                ["ডেলিভারি চার্জ কত?", "checkout-এ ঠিকানা অনুযায়ী ডেলিভারি চার্জ দেখানো হবে।"],
+              ].map(([q, a]) => (
+                <details key={q} className="panel-card p-4">
+                  <summary className="min-h-11 cursor-pointer font-display text-foreground">{q}</summary>
+                  <p className="mt-1 text-sm text-muted-foreground">{a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+        )}
 
       </main>
-      <Footer />
+      {site.show_footer === "1" && <Footer />}
     </div>
   );
 }
@@ -253,9 +316,13 @@ export function Stars({ rating }: { rating: number }) {
 function ProductCard({
   p,
   onAdd,
+  onBuy,
+  showCta,
 }: {
   p: Awaited<ReturnType<typeof listProducts>>[number];
   onAdd: (item: { id: string; name: string; price: number; image_url: string }) => void;
+  onBuy: (item: { id: string; name: string; price: number; image_url: string }) => void;
+  showCta: boolean;
 }) {
   return (
     <div className="panel-card group transition hover:border-brand/60">
@@ -267,7 +334,7 @@ function ProductCard({
           decoding="async"
           width={1024}
           height={1024}
-          className="aspect-square w-full object-cover"
+          className="aspect-square w-full bg-white object-contain"
         />
         {p.stock === 0 && (
           <span className="absolute left-2 top-2 bg-destructive px-2 py-1 text-[10px] font-bold text-foreground">
@@ -297,13 +364,24 @@ function ProductCard({
             <span className="text-xs text-muted-foreground line-through">{taka(p.compare_at_price)}</span>
           ) : null}
         </div>
-        <button
-          disabled={p.stock === 0}
-          onClick={() => onAdd({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
-          className="clip-diag mt-3 min-h-11 w-full bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50"
-        >
-          {p.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
-        </button>
+        {showCta && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              disabled={p.stock === 0}
+              onClick={() => onAdd({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
+              className="min-h-11 border border-brand py-2 font-display text-sm font-bold text-brand disabled:opacity-50"
+            >
+              {p.stock === 0 ? "স্টক নেই" : "কার্টে যোগ করুন"}
+            </button>
+            <button
+              disabled={p.stock === 0}
+              onClick={() => onBuy({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
+              className="clip-diag min-h-11 bg-brand py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-50"
+            >
+              {p.stock === 0 ? "স্টক নেই" : "এখনই কিনুন"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
