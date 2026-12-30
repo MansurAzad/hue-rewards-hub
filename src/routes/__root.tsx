@@ -79,9 +79,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Cartiva Mart" },
       { property: "og:locale", content: "bn_BD" },
-      { property: "og:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
+      { property: "og:image", content: "https://www.cartivamartbd.com/images/og-cartiva.jpg" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
+      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/og-cartiva.jpg" },
       { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#f7f8fa" },
       { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#0b0f14" },
     ],
@@ -91,12 +91,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Manrope:wght@400;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Oswald:wght@500;700&family=Manrope:wght@400;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap",
       },
-      { rel: "icon", href: "/icons/cartiva-icon.svg", type: "image/svg+xml" },
-      { rel: "icon", href: "/favicon.ico?v=2", sizes: "any" },
+      { rel: "icon", href: "/icons/cartiva-192.png?v=3", type: "image/png", sizes: "192x192" },
+      { rel: "icon", href: "/favicon.ico?v=3", sizes: "any" },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png?v=3" },
     ],
   }),
   shellComponent: RootShell,
@@ -187,12 +187,13 @@ function SplashScreen() {
           <path d="M172 144 L170 158 M188 142 L188 156" stroke="#f59e0b" strokeWidth="3.4" strokeLinecap="round" />
         </g>
       </svg>
-      <span
-        className="splash-name mt-2 text-3xl font-bold uppercase leading-none text-white"
-        style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.06em" }}
-      >
-        Cartiva <span className="text-[#4ade80]">Mart</span>
-      </span>
+      <img
+        src="/images/cartiva-logo.jpg"
+        alt="Cartiva Mart"
+        width={176}
+        height={176}
+        className="splash-name mt-1 size-40 rounded-full bg-white object-contain shadow-2xl ring-4 ring-white/30 sm:size-44"
+      />
       <span className="splash-name mt-2 text-sm text-emerald-100/90">ক্যাশ অন ডেলিভারি · সারা বাংলাদেশে</span>
     </button>
   );
