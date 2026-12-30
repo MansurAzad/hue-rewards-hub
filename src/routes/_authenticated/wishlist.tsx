@@ -62,7 +62,7 @@ function WishlistPage() {
                 <div key={row.id} className="panel-card">
                   <Link to="/product/$id" params={{ id: p.id }}>
                     <img
-                      src={p.image_url || "/images/p1.jpg"}
+                      src={p.image_url || "/images/placeholder.svg"}
                       alt={p.name}
                       loading="lazy"
                       decoding="async"

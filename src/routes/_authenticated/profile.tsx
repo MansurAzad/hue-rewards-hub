@@ -137,7 +137,7 @@ function ProfilePage() {
             <section className="panel-card p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-4">
                 <img
-                  src={current.avatar_url || "/images/p1.jpg"}
+                  src={current.avatar_url || "/icons/cartiva-192.png"}
                   alt="প্রোফাইল ছবি"
                   width={128}
                   height={128}

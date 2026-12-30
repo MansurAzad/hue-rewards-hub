@@ -39,7 +39,11 @@ function AuthPage() {
   const { user } = useSession();
   const verifyRef = useServerFn(checkReferralCode);
   const [mode, setMode] = useState<Mode>(
-    search.mode === "reset" ? "reset" : search.ref ? "signup" : "login",
+    search.mode === "reset" || search.mode === "signup" || search.mode === "forgot"
+      ? search.mode
+      : search.ref
+        ? "signup"
+        : "login",
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

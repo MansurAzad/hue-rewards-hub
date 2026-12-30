@@ -40,9 +40,9 @@ export const Route = createFileRoute("/")({
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://www.cartivamartbd.com/" },
-      { property: "og:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
+      { property: "og:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
+      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
     ],
     links: [{ rel: "canonical", href: "https://www.cartivamartbd.com/" }],
   }),
@@ -130,7 +130,7 @@ function Index() {
         )}
 
         {site["show_featured"] === "1" && featured.length > 0 && (
-          <section>
+          <section id="faq" className="scroll-mt-24">
             <h2 className="mb-5 font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">
               {site["featured_title"] || "ফিচার্ড"} <span className="text-brand">/</span>
             </h2>

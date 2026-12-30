@@ -67,13 +67,13 @@ export function Header() {
     <header className="sticky top-0 z-50 border-b border-line bg-panel/90 shadow-[0_1px_8px_oklch(0.2_0.02_260/0.06)] backdrop-blur">
       <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-2 px-3 sm:h-20 sm:gap-5 sm:px-5">
         <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label="Cartiva Mart — হোম">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-accent shadow-sm sm:size-12">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="sm:size-7">
-              <path d="M3 4h2.2l2.1 10.2a1.8 1.8 0 0 0 1.76 1.43h7.9a1.8 1.8 0 0 0 1.75-1.36L20.3 8H6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="9.6" cy="20" r="1.6" fill="#fff" />
-              <circle cx="17.4" cy="20" r="1.6" fill="#fff" />
-            </svg>
-          </span>
+          <img
+            src="/icons/cartiva-icon.svg"
+            alt=""
+            width={48}
+            height={48}
+            className="size-10 shrink-0 rounded-2xl shadow-sm sm:size-12"
+          />
           <span
             className="whitespace-nowrap text-lg font-bold uppercase leading-none text-foreground sm:text-2xl"
             style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.04em" }}
@@ -126,18 +126,28 @@ export function Header() {
               সাইন আউট
             </button>
           ) : (
-            <Link
-              to="/auth"
-              className="hidden min-h-11 items-center border border-line px-3 py-1.5 font-display text-xs uppercase text-muted-foreground hover:text-foreground sm:flex"
-            >
-              লগইন / রেজিস্টার
-            </Link>
+            <>
+              <Link
+                to="/auth"
+                search={{ mode: "login" }}
+                className="flex min-h-11 items-center rounded-xl border border-line px-2.5 py-1.5 text-sm font-semibold text-foreground hover:text-brand sm:px-3"
+              >
+                লগইন
+              </Link>
+              <Link
+                to="/auth"
+                search={{ mode: "signup" }}
+                className="btn-primary hidden min-h-11 items-center px-3 py-1.5 text-sm sm:flex"
+              >
+                সাইন আপ
+              </Link>
+            </>
           )}
           <button
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Light mode চালু করুন" : "Dark mode চালু করুন"}
             title={theme === "dark" ? "Light mode" : "Dark mode"}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-foreground hover:text-brand"
+            className="hidden min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-foreground hover:text-brand sm:flex"
           >
             {theme === "dark" ? (
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -147,9 +157,15 @@ export function Header() {
           </button>
           <Link
             to="/cart"
-            className="btn-primary min-h-11 px-2 py-2 text-sm sm:px-4"
+            aria-label={`কার্ট (${count})`}
+            className="btn-primary relative min-h-11 min-w-11 px-2 py-2 text-sm sm:px-4"
           >
-            কার্ট <span className="ml-1 rounded-full bg-white px-1.5 text-xs text-black">{count}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="sm:hidden">
+              <circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" />
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+            </svg>
+            <span className="hidden sm:inline">কার্ট</span>
+            <span className="ml-1 rounded-full bg-white px-1.5 text-xs font-bold text-black">{count}</span>
           </Link>
           <button
           onClick={() => setMenuOpen((v) => !v)}
@@ -183,7 +199,45 @@ export function Header() {
             </div>
 
             <div className="px-4 py-3">
-              <p className="mb-2 font-display text-sm font-bold uppercase text-brand">প্যাকেজ</p>
+              {user ? (
+                <div className="mb-4 rounded-2xl border border-line bg-background/60 p-3">
+                  <p className="text-sm text-muted-foreground">স্বাগতম</p>
+                  <p className="truncate text-base font-bold text-foreground">
+                    {(user.user_metadata?.["full_name"] as string | undefined) || user.email}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Link to="/dashboard" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">ড্যাশবোর্ড</Link>
+                    <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">প্রোফাইল</Link>
+                    <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">উইশলিস্ট</Link>
+                    <Link to="/notifications" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">নোটিফিকেশন{unread > 0 ? ` (${unread})` : ""}</Link>
+                    {isAdmin && (
+                      <Link to="/admin" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-accent px-2 text-sm font-semibold text-accent [&.active]:bg-accent [&.active]:text-accent-foreground">অ্যাডমিন প্যানেল</Link>
+                    )}
+                    <button
+                      onClick={() => { setMenuOpen(false); void signOut(); }}
+                      className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-muted-foreground"
+                    >
+                      লগআউট
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-4 rounded-2xl border border-line bg-background/60 p-3">
+                  <p className="text-base font-bold text-foreground">আপনার অ্যাকাউন্ট</p>
+                  <p className="mt-1 text-sm text-muted-foreground">অর্ডার ও রেফারেল আয় দেখতে লগইন করুন, নতুন হলে সাইন আপ করুন।</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Link to="/auth" search={{ mode: "login" }} onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-brand px-2 text-sm font-bold text-brand [&.active]:bg-brand [&.active]:text-white">লগইন</Link>
+                    <Link to="/auth" search={{ mode: "signup" }} onClick={() => setMenuOpen(false)} className="btn-primary flex min-h-11 items-center justify-center px-2 text-sm">সাইন আপ</Link>
+                  </div>
+                </div>
+              )}
+
+              <p className="mb-1 font-display text-sm font-bold uppercase text-brand">মেনু</p>
+              <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:font-bold [&.active]:text-brand">হোম / সব পণ্য</Link>
+              <Link to="/cart" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:font-bold [&.active]:text-brand">কার্ট{count > 0 ? ` (${count})` : ""}</Link>
+              <Link to="/checkout" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:font-bold [&.active]:text-brand">চেকআউট</Link>
+
+              <p className="mb-2 mt-5 font-display text-sm font-bold uppercase text-brand">প্যাকেজ</p>
               {packages.length === 0 ? (
                 <p className="py-2 text-sm text-muted-foreground">লোড হচ্ছে...</p>
               ) : (
@@ -195,7 +249,7 @@ export function Header() {
                     onClick={() => setMenuOpen(false)}
                     className="flex min-h-11 items-center gap-3 border-b border-line/50 py-2"
                   >
-                    <img src={x.image_url || "/images/p1.jpg"} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg bg-white object-contain" />
+                    <img src={x.image_url || "/images/placeholder.svg"} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg bg-white object-contain" />
                     <span className="min-w-0 flex-1 break-words text-sm leading-snug text-foreground">{x.name}</span>
                     <span className="shrink-0 font-display text-sm font-bold tabular-nums text-brand">{taka(x.price)}</span>
                   </Link>
@@ -214,39 +268,28 @@ export function Header() {
                     onClick={() => setMenuOpen(false)}
                     className="flex min-h-11 items-center gap-3 border-b border-line/50 py-2"
                   >
-                    <img src={x.image_url || "/images/p1.jpg"} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg bg-white object-contain" />
+                    <img src={x.image_url || "/images/placeholder.svg"} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg bg-white object-contain" />
                     <span className="min-w-0 flex-1 break-words text-sm leading-snug text-foreground">{x.name}</span>
                     <span className="shrink-0 font-display text-sm font-bold tabular-nums text-brand">{taka(x.price)}</span>
                   </Link>
                 ))
               )}
 
-              <p className="mb-1 mt-5 font-display text-sm font-bold uppercase text-brand">মেনু</p>
-              <Link to="/" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">হোম / শপ</Link>
-              <Link to="/cart" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">কার্ট{count > 0 ? ` (${count})` : ""}</Link>
-              <Link to="/dashboard" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">ড্যাশবোর্ড</Link>
-              <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">উইশলিস্ট</Link>
-              <Link to="/profile" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">প্রোফাইল</Link>
-              {user && (
-                <Link to="/notifications" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground [&.active]:text-foreground">
-                  নোটিফিকেশন{unread > 0 ? ` (${unread})` : ""}
-                </Link>
-              )}
-              {user && isAdmin && (
-                <Link to="/admin" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-accent">অ্যাডমিন প্যানেল</Link>
-              )}
-              {user ? (
-                <button
-                  onClick={() => { setMenuOpen(false); void signOut(); }}
-                  className="flex min-h-11 w-full items-center text-left font-display uppercase text-muted-foreground"
-                >
-                  সাইন আউট
-                </button>
-              ) : (
-                <Link to="/auth" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center font-display uppercase text-brand">
-                  লগইন / রেজিস্টার
-                </Link>
-              )}
+              <p className="mb-1 mt-5 font-display text-sm font-bold uppercase text-brand">সেটিংস ও সাহায্য</p>
+              <button
+                onClick={toggleTheme}
+                aria-label={theme === "dark" ? "Light mode চালু করুন" : "Dark mode চালু করুন"}
+                className="flex min-h-11 w-full items-center justify-between border-b border-line/50 text-left font-display uppercase text-muted-foreground"
+              >
+                <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+                <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+              </button>
+              <a href="/#faq" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center border-b border-line/50 font-display uppercase text-muted-foreground">
+                সাধারণ প্রশ্ন / সাহায্য
+              </a>
+              <p className="py-3 text-sm text-muted-foreground">
+                যোগাযোগ: ঢাকা, বাংলাদেশ · ক্যাশ অন ডেলিভারি, সারা বাংলাদেশে
+              </p>
             </div>
           </nav>
         </div>

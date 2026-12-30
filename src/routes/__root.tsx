@@ -79,9 +79,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Cartiva Mart" },
       { property: "og:locale", content: "bn_BD" },
-      { property: "og:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
+      { property: "og:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
+      { name: "twitter:image", content: "https://www.cartivamartbd.com/images/og-cartiva.png" },
       { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#f7f8fa" },
       { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#0b0f14" },
     ],
@@ -93,9 +93,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Manrope:wght@400;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap",
       },
-      { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/icons/cartiva-icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.ico?v=2", sizes: "any" },
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/icons/icon.svg" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -120,7 +121,8 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 
-// PWA splash: green leaves sway, a bird flies in and lands on the branch,
+// PWA splash: green leaves sway, a bird flies in, lands on the branch,
+// looks around, then takes off again in one soft, continuous motion,
 // then the shop appears. ~3s, tap to skip, once per session, and only in
 // standalone (installed app) mode or the very first visit of a session.
 function SplashScreen() {
@@ -142,8 +144,8 @@ function SplashScreen() {
       setGone(true);
       return;
     }
-    const fade = setTimeout(() => setFading(true), 2600);
-    const done = setTimeout(() => setGone(true), 3100);
+    const fade = setTimeout(() => setFading(true), 2850);
+    const done = setTimeout(() => setGone(true), 3350);
     return () => {
       clearTimeout(fade);
       clearTimeout(done);
@@ -158,7 +160,8 @@ function SplashScreen() {
       onClick={() => setGone(true)}
       className={`fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-gradient-to-b from-[#052e16] via-[#14532d] to-[#052e16] transition-opacity duration-500 ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
     >
-      <svg viewBox="0 0 320 240" className="w-64 max-w-[78vw]" aria-hidden="true">
+      <svg viewBox="0 0 320 240" className="w-64 max-w-[78vw] overflow-visible" aria-hidden="true">
+        <g className="splash-branch">
         <path d="M30 205 C100 160 190 120 300 78" stroke="#a16207" strokeWidth="9" fill="none" strokeLinecap="round" />
         <g className="splash-leaf">
           <path d="M120 158 C78 158 48 128 46 84 C92 86 120 116 120 158 Z" fill="#22c55e" />
@@ -171,12 +174,15 @@ function SplashScreen() {
         <g className="splash-float" opacity="0.85">
           <path d="M70 120 C52 104 50 84 60 66 C78 80 82 102 70 120 Z" fill="#86efac" />
         </g>
+        </g>
         <g className="splash-bird">
           <path d="M138 128 L96 152 L142 152 Z" fill="#16a34a" />
           <ellipse cx="176" cy="118" rx="42" ry="29" fill="#f8fafc" transform="rotate(-16 176 118)" />
-          <circle cx="214" cy="98" r="20" fill="#f8fafc" />
-          <path d="M232 98 L256 106 L232 114 Z" fill="#f59e0b" />
-          <circle cx="219" cy="93" r="3.6" fill="#052e16" />
+          <g className="splash-head">
+            <circle cx="214" cy="98" r="20" fill="#f8fafc" />
+            <path d="M232 98 L256 106 L232 114 Z" fill="#f59e0b" />
+            <circle cx="219" cy="93" r="3.6" fill="#052e16" />
+          </g>
           <path className="splash-wing" d="M148 108 C166 84 198 78 216 92 C196 114 168 120 148 108 Z" fill="#22c55e" />
           <path d="M172 144 L170 158 M188 142 L188 156" stroke="#f59e0b" strokeWidth="3.4" strokeLinecap="round" />
         </g>
