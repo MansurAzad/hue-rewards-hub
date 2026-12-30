@@ -40,7 +40,7 @@ function OrderDetailPage() {
       <Header />
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-5">
         <div className="flex items-center justify-between">
-          <h1 className="-skew-x-3 font-display text-2xl uppercase text-foreground">
+          <h1 className="font-display text-2xl uppercase text-foreground">
             অর্ডার <span className="text-brand">/</span>
           </h1>
           <Link to="/dashboard" className="text-sm text-brand">

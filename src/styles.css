@@ -14,8 +14,8 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-display: "Oswald", sans-serif;
-  --font-sans: "Manrope", "Hind Siliguri", sans-serif;
+  --font-display: "Hind Siliguri", "Oswald", sans-serif;
+  --font-sans: "Hind Siliguri", "Manrope", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -50,8 +50,41 @@
   --color-sidebar-ring: var(--ring);
 }
 
+/* Light mode (default tokens; dark is applied with the .dark class on <html>) */
 :root {
-  --radius: 0rem;
+  color-scheme: light;
+  --radius: 0.75rem;
+  --ink: oklch(0.975 0.004 260);
+  --panel: oklch(1 0 0);
+  --line: oklch(0.87 0.012 260);
+  --brand: oklch(0.55 0.21 30);
+  --accent: oklch(0.54 0.13 72);
+  --success: oklch(0.52 0.14 155);
+
+  --background: var(--ink);
+  --foreground: oklch(0.2 0.015 260);
+  --card: var(--panel);
+  --card-foreground: oklch(0.2 0.015 260);
+  --popover: var(--panel);
+  --popover-foreground: oklch(0.2 0.015 260);
+  --primary: var(--brand);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.006 260);
+  --secondary-foreground: oklch(0.2 0.015 260);
+  --muted: oklch(0.94 0.006 260);
+  --muted-foreground: oklch(0.45 0.012 260);
+  --accent-foreground: oklch(0.99 0 0);
+  --destructive: oklch(0.52 0.21 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand);
+}
+
+/* Dark mode — the original Cartiva look */
+.dark {
+  color-scheme: dark;
+  --radius: 0.75rem;
   --ink: oklch(0.16 0.012 260);
   --panel: oklch(0.22 0.013 260);
   --line: oklch(0.31 0.014 260);
@@ -79,13 +112,54 @@
   --ring: var(--brand);
 }
 
+/* Elegant rounded shape (keeps the old class name used across the site) */
 @utility clip-diag {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 18px 100%);
+  border-radius: 0.75rem;
 }
 
 @utility panel-card {
   background-color: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px oklch(0.2 0.02 260 / 0.05);
+}
+
+/* Buttons: one primary (brand), one secondary (outline). 44px tap target,
+   single-line label, clear pressed/disabled feedback in both modes. */
+@utility btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--brand);
+  color: var(--primary-foreground);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+@utility btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  border: 1.5px solid var(--brand);
+  background-color: transparent;
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
 }
 
 @layer base {
@@ -106,13 +180,55 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
+    line-height: 1.25;
+    letter-spacing: 0;
+  }
+
+  /* Every button: pressed feedback, visible focus, clear disabled state */
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled):active,
+  .btn-primary:active,
+  .btn-secondary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary:not(:disabled):hover {
+    filter: brightness(1.07);
+  }
+  .btn-secondary:not(:disabled):hover {
+    background-color: color-mix(in oklch, var(--brand) 10%, transparent);
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    border-radius: 0.625rem;
+    min-height: 2.75rem;
   }
 }
 

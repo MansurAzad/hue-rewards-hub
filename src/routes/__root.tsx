@@ -11,6 +11,7 @@ import { lazy, useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { CartProvider } from "@/lib/cart";
+import { ThemeProvider, THEME_INIT_SCRIPT } from "@/lib/theme";
 import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
@@ -81,7 +82,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:image", content: "https://www.cartivamartbd.com/images/p1.jpg" },
-      { name: "theme-color", content: "#0b0f14" },
+      { name: "theme-color", media: "(prefers-color-scheme: light)", content: "#f7f8fa" },
+      { name: "theme-color", media: "(prefers-color-scheme: dark)", content: "#0b0f14" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -103,8 +105,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="bn">
+    <html lang="bn" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
@@ -130,10 +133,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
       <CartProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
       </CartProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

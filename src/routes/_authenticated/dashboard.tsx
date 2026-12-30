@@ -74,7 +74,7 @@ function Dashboard() {
       <Header />
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="-skew-x-3 font-display text-3xl uppercase text-foreground">
+          <h1 className="font-display text-3xl uppercase text-foreground">
             আমার ড্যাশবোর্ড <span className="text-brand">/</span>
           </h1>
           <div className="flex items-center gap-3 text-xs font-display uppercase tracking-wide">
@@ -291,7 +291,7 @@ function Dashboard() {
                   সর্বনিম্ন {taka(minWithdrawal)} · উত্তোলনযোগ্য{" "}
                   {taka(Number(data.profile?.wallet_balance ?? 0) - data.stats.pendingWithdrawal)}
                 </p>
-                {site?.withdrawals_enabled === "0" ? (
+                {site?.["withdrawals_enabled"] === "0" ? (
                   <p className="mt-3 text-sm text-muted-foreground">উত্তোলনের অনুরোধ আপাতত বন্ধ আছে।</p>
                 ) : (
                 <form onSubmit={submitWithdraw} className="mt-3 space-y-3">

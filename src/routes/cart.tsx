@@ -22,7 +22,7 @@ function CartPage() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-5">
-        <h1 className="mb-5 -skew-x-3 font-display text-3xl uppercase text-foreground">
+        <h1 className="mb-5 font-display text-3xl uppercase text-foreground">
           আপনার কার্ট <span className="text-brand">/</span>
         </h1>
         {items.length === 0 ? (
@@ -62,7 +62,7 @@ function CartPage() {
             <div className="p-4">
               <Link
                 to="/checkout"
-                className="clip-diag block -skew-x-6 bg-brand py-3.5 text-center font-display text-lg font-bold text-primary-foreground"
+                className="btn-primary w-full py-3.5 text-base sm:text-lg"
               >
                 চেকআউট করুন →
               </Link>
