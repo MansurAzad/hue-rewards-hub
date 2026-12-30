@@ -36,7 +36,7 @@ function CartPage() {
           <div className="panel-card divide-y divide-line">
             {items.map((i) => (
               <div key={i.id} className="flex items-start gap-3 p-4 sm:items-center sm:gap-4">
-                <img src={i.image_url || "/images/p1.jpg"} alt={i.name} loading="lazy" decoding="async" width={128} height={128} className="size-16 shrink-0 rounded-lg bg-white object-contain sm:size-20" />
+                <img src={i.image_url || "/images/placeholder.svg"} alt={i.name} loading="lazy" decoding="async" width={128} height={128} className="size-16 shrink-0 rounded-lg bg-white object-contain sm:size-20" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-display leading-snug text-foreground">{i.name}</p>
                   <p className="mt-0.5 text-sm tabular-nums text-brand">

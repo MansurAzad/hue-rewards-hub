@@ -276,7 +276,9 @@
   }
 }
 
-/* ---- PWA splash: green leaves sway, a bird flies in and lands (~3s) ---- */
+/* ---- PWA splash (~3s): leaves sway, a bird flies in, lands on the
+   branch, looks around, then takes off again — one continuous, soft
+   motion with no jumps. Tap skips; reduced-motion turns it off. ---- */
 @keyframes splash-leaf-sway {
   0%, 100% { transform: rotate(-4deg); }
   50% { transform: rotate(5deg); }
@@ -286,17 +288,44 @@
   25% { opacity: 1; }
   100% { transform: translateY(-16px) rotate(10deg); opacity: 0.9; }
 }
-@keyframes splash-bird-fly {
-  0% { transform: translate(46vw, -16vh) rotate(8deg) scale(0.7); opacity: 0; }
-  18% { opacity: 1; }
-  55% { transform: translate(10vw, -6vh) rotate(-4deg) scale(0.92); }
-  78% { transform: translate(0, 2px) rotate(2deg) scale(1); }
-  88% { transform: translate(0, -3px) rotate(0deg) scale(1); }
-  100% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+/* Branch dips a little when the bird lands (~36%) and pushes off (~64%). */
+@keyframes splash-branch-dip {
+  0%, 34% { transform: rotate(0deg); }
+  40% { transform: rotate(1.6deg); }
+  48%, 62% { transform: rotate(0deg); }
+  67% { transform: rotate(1.2deg); }
+  78%, 100% { transform: rotate(0deg); }
 }
+/* Bird: flies in from the top-right, settles on the branch, sits,
+   crouches, then flies off to the top-left. */
+@keyframes splash-bird-fly {
+  0% { transform: translate(200px, -130px) rotate(10deg) scale(0.72); opacity: 0; }
+  7% { opacity: 1; }
+  20% { transform: translate(82px, -62px) rotate(-3deg) scale(0.9); }
+  30% { transform: translate(24px, -18px) rotate(2deg) scale(0.98); }
+  36% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  41% { transform: translate(0, 3px) rotate(0deg) scale(1.02, 0.95); }
+  47% { transform: translate(0, -2px) rotate(0deg) scale(1); }
+  53%, 60% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  64% { transform: translate(0, 4px) rotate(-5deg) scale(1.02, 0.94); }
+  74% { transform: translate(-78px, -64px) rotate(-11deg) scale(0.94); opacity: 1; }
+  88% { transform: translate(-180px, -138px) rotate(-15deg) scale(0.8); opacity: 1; }
+  97%, 100% { transform: translate(-250px, -178px) rotate(-16deg) scale(0.74); opacity: 0; }
+}
+/* Wing flaps while flying, folds while sitting, flaps again on take-off. */
 @keyframes splash-wing {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-32deg); }
+  0%, 9%, 18%, 27% { transform: rotate(-34deg); }
+  4.5%, 13.5%, 22.5%, 31% { transform: rotate(14deg); }
+  38%, 62% { transform: rotate(4deg); }
+  68%, 77%, 86%, 95% { transform: rotate(-34deg); }
+  72.5%, 81.5%, 90.5%, 100% { transform: rotate(14deg); }
+}
+/* Head turns/bobs while the bird sits on the branch. */
+@keyframes splash-head {
+  0%, 44% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+  56% { transform: rotate(7deg); }
+  62%, 100% { transform: rotate(0deg); }
 }
 @keyframes splash-name-in {
   from { opacity: 0; transform: translateY(10px); }
@@ -305,9 +334,11 @@
 .splash-leaf { transform-origin: 20% 90%; animation: splash-leaf-sway 2.6s ease-in-out infinite; }
 .splash-leaf-2 { transform-origin: 80% 90%; animation: splash-leaf-sway 3.1s ease-in-out infinite reverse; }
 .splash-float { animation: splash-leaf-float 3s ease-in-out infinite; }
-.splash-bird { animation: splash-bird-fly 2.1s cubic-bezier(0.22, 0.8, 0.36, 1) forwards; }
-.splash-wing { transform-origin: 38% 62%; animation: splash-wing 0.34s ease-in-out 6; }
+.splash-branch { transform-origin: 8% 96%; animation: splash-branch-dip 3s ease-in-out both; }
+.splash-bird { animation: splash-bird-fly 3s cubic-bezier(0.45, 0.05, 0.35, 1) both; will-change: transform, opacity; }
+.splash-wing { transform-box: fill-box; transform-origin: 12% 88%; animation: splash-wing 3s ease-in-out both; }
+.splash-head { transform-box: fill-box; transform-origin: 18% 82%; animation: splash-head 3s ease-in-out both; }
 .splash-name { animation: splash-name-in 0.7s ease-out 0.55s both; }
 @media (prefers-reduced-motion: reduce) {
-  .splash-leaf, .splash-leaf-2, .splash-float, .splash-bird, .splash-wing, .splash-name { animation: none; }
+  .splash-leaf, .splash-leaf-2, .splash-float, .splash-branch, .splash-bird, .splash-wing, .splash-head, .splash-name { animation: none; }
 }
