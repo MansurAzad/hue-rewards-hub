@@ -190,7 +190,7 @@ function ProductPage() {
                     )}
                   </div>
                   {images.length > 1 && (
-                    <div className="flex gap-2 overflow-x-auto p-2">
+                    <div className="tab-scroll flex gap-2 p-2">
                       {images.map((src, i) => (
                         <button
                           key={`${src}-${i}`}
@@ -348,7 +348,7 @@ function ProductPage() {
               {rErr && <p className="text-sm text-destructive">{rErr}</p>}
               {rMsg && <p className="text-sm text-accent">{rMsg}</p>}
               <div className="flex gap-2">
-                <button className="clip-diag bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground">
+                <button className="clip-diag min-h-11 flex-1 bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground sm:flex-none">
                   {myReview ? "রিভিউ আপডেট" : "রিভিউ দিন"}
                 </button>
                 {myReview && (

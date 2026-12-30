@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { getNotifications } from "@/lib/account.functions";
 import { listProducts } from "@/lib/shop.functions";
 import { taka } from "@/lib/format";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTheme } from "@/lib/theme";
 
 export function Header() {
@@ -56,6 +57,21 @@ export function Header() {
     staleTime: Infinity,
   });
 
+  // Drawer: lock page scroll and close on Escape while it is open.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -65,17 +81,17 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-panel/90 shadow-[0_1px_8px_oklch(0.2_0.02_260/0.06)] backdrop-blur">
-      <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-2 px-3 sm:h-20 sm:gap-5 sm:px-5">
+      <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-1.5 px-2.5 min-[400px]:gap-2 min-[400px]:px-3 sm:h-20 sm:gap-5 sm:px-5">
         <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label="Cartiva Mart — হোম">
           <img
             src="/icons/cartiva-icon.svg"
             alt=""
             width={48}
             height={48}
-            className="size-10 shrink-0 rounded-2xl shadow-sm sm:size-12"
+            className="size-9 shrink-0 rounded-2xl shadow-sm min-[400px]:size-10 sm:size-12"
           />
           <span
-            className="whitespace-nowrap text-lg font-bold uppercase leading-none text-foreground sm:text-2xl"
+            className="whitespace-nowrap text-base font-bold uppercase leading-none text-foreground min-[400px]:text-lg sm:text-2xl"
             style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.04em" }}
           >
             Cartiva <span className="text-brand">Mart</span>
@@ -130,7 +146,7 @@ export function Header() {
               <Link
                 to="/auth"
                 search={{ mode: "login" }}
-                className="flex min-h-11 items-center rounded-xl border border-line px-2.5 py-1.5 text-sm font-semibold text-foreground hover:text-brand sm:px-3"
+                className="flex min-h-11 items-center rounded-xl border border-line px-2 py-1.5 text-sm font-semibold text-foreground hover:text-brand min-[400px]:px-2.5 sm:px-3"
               >
                 লগইন
               </Link>
@@ -177,14 +193,15 @@ export function Header() {
           </button>
         </div>
       </div>
-      {menuOpen && (
-        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label="মেনু">
+      {menuOpen &&
+        createPortal(
+        <div className="fixed inset-0 z-[90] lg:hidden" role="dialog" aria-modal="true" aria-label="মেনু">
           <button
             aria-label="মেনু বন্ধ করুন"
             onClick={() => setMenuOpen(false)}
             className="absolute inset-0 h-full w-full bg-black/50"
           />
-          <nav className="absolute right-0 top-0 flex h-full w-[86vw] max-w-sm flex-col overflow-y-auto border-l border-line bg-panel shadow-2xl">
+          <nav className="absolute right-0 top-0 flex h-dvh w-[88vw] max-w-sm flex-col overflow-y-auto overscroll-contain border-l border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
             <div className="sticky top-0 flex items-center justify-between border-b border-line bg-panel px-4 py-3">
               <span className="text-lg font-bold uppercase leading-none text-foreground" style={{ fontFamily: "'Oswald','Hind Siliguri',sans-serif", letterSpacing: "0.04em" }}>
                 Cartiva <span className="text-brand">Mart</span>
@@ -292,8 +309,9 @@ export function Header() {
               </p>
             </div>
           </nav>
-        </div>
-      )}
+        </div>,
+        document.body,
+        )}
     </header>
   );
 }
@@ -301,7 +319,7 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="mt-10 border-t border-line">
-      <div className="mx-auto grid max-w-7xl gap-6 px-5 py-8 sm:grid-cols-3">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-3 sm:px-5">
         <div>
           <p className="font-display text-lg uppercase text-foreground">Cartiva Mart</p>
           <p className="mt-2 text-sm text-muted-foreground">

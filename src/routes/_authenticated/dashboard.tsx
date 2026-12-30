@@ -72,7 +72,7 @@ function Dashboard() {
   return (
     <div className="min-h-screen bg-ink">
       <Header />
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-5 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl space-y-4 px-3 py-5 sm:space-y-5 sm:px-5 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             আমার ড্যাশবোর্ড <span className="text-brand">/</span>
@@ -215,7 +215,7 @@ function Dashboard() {
                 {data.orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো অর্ডার নেই।</p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="table-scroll -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
                     <table className="w-full min-w-[30rem] text-sm">
                       <thead>
                         <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
