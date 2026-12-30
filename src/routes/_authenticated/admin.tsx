@@ -21,7 +21,12 @@ import {
   updateOrderStatus,
   getAdminOrderDetail,
   saveProduct,
-  deleteProduct,
+  hardDeleteProduct,
+  setProductActive,
+  duplicateProduct,
+  setProductGroup,
+  saveProductGroup,
+  deleteProductGroup,
   adjustStock,
   saveCoupon,
   deleteCoupon,
@@ -626,6 +631,7 @@ const emptyProduct = {
   name: "",
   description: "",
   category: "",
+  group_id: "",
   price: "",
   compare_at_price: "",
   image_url: "",
@@ -637,16 +643,55 @@ const emptyProduct = {
 function Products({ data }: { data: AdminData }) {
   const qc = useQueryClient();
   const save = useServerFn(saveProduct);
-  const remove = useServerFn(deleteProduct);
+  const hardRemove = useServerFn(hardDeleteProduct);
+  const setActive = useServerFn(setProductActive);
+  const duplicate = useServerFn(duplicateProduct);
+  const moveGroup = useServerFn(setProductGroup);
+  const saveGroup = useServerFn(saveProductGroup);
+  const removeGroup = useServerFn(deleteProductGroup);
   const [form, setForm] = useState({ ...emptyProduct });
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
   const [q, setQ] = useState("");
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [newGroupName, setNewGroupName] = useState("");
+  const [groupEdits, setGroupEdits] = useState<Record<string, string>>({});
 
-  const list = data.products.filter((p) =>
-    `${p.name} ${p.category}`.toLowerCase().includes(q.trim().toLowerCase()),
-  );
+  const groups = data.productGroups ?? [];
+  const groupCount = (gid: string) => data.products.filter((p) => p.group_id === gid).length;
+
+  const list = data.products.filter((p) => {
+    if (!`${p.name} ${p.category}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (groupFilter === "none" && p.group_id) return false;
+    if (groupFilter !== "all" && groupFilter !== "none" && p.group_id !== groupFilter) return false;
+    if (statusFilter === "active" && !p.is_active) return false;
+    if (statusFilter === "inactive" && p.is_active) return false;
+    if (statusFilter === "featured" && !p.is_featured) return false;
+    return true;
+  });
+
+  async function refresh() {
+    await qc.invalidateQueries({ queryKey: ["admin"] });
+    await qc.invalidateQueries({ queryKey: ["products"] });
+  }
+
+  async function runAction(key: string, fn: () => Promise<unknown>, okMsg: string) {
+    if (busy) return;
+    setBusy(key);
+    setErr("");
+    setMsg("");
+    try {
+      await fn();
+      await refresh();
+      setMsg(okMsg);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "কাজটি করা যায়নি");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function uploadImage(file: File) {
     if (!file.type.startsWith("image/")) {
@@ -694,7 +739,8 @@ function Products({ data }: { data: AdminData }) {
           ...(form.id ? { id: form.id } : {}),
           name: form.name,
           description: form.description,
-          category: form.category,
+          category: form.group_id ? "" : form.category,
+          group_id: form.group_id || null,
           price: Number(form.price),
           compare_at_price: form.compare_at_price ? Number(form.compare_at_price) : null,
           image_url: form.image_url,
@@ -716,7 +762,88 @@ function Products({ data }: { data: AdminData }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-5">
+    <div className="space-y-5">
+      <Section title={`পণ্যের গ্রুপ (${groups.length})`}>
+        <p className="mb-3 text-sm text-muted-foreground">
+          গ্রুপ দিয়ে পণ্য সাজান। দোকানের পেজে গ্রুপ অনুযায়ী ফিল্টার দেখাবে। গ্রুপের নাম বদলালে
+          ওই গ্রুপের সব পণ্যে নতুন নাম বসবে। গ্রুপ মুছলে পণ্য থাকবে, শুধু গ্রুপ থেকে বের হয়ে যাবে।
+        </p>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            className={inputCls}
+            placeholder="নতুন গ্রুপের নাম"
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+          />
+          <button
+            disabled={!!busy || !newGroupName.trim()}
+            onClick={() =>
+              void runAction(
+                "group-add",
+                async () => {
+                  await saveGroup({ data: { name: newGroupName.trim() } });
+                  setNewGroupName("");
+                },
+                "নতুন গ্রুপ যোগ হয়েছে।",
+              )
+            }
+            className="min-h-11 shrink-0 bg-brand px-4 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40"
+          >
+            গ্রুপ যোগ করুন
+          </button>
+        </div>
+        {groups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">এখনো কোনো গ্রুপ নেই। উপরে নাম লিখে প্রথম গ্রুপ বানান।</p>
+        ) : (
+          <div className="space-y-2">
+            {groups.map((g) => (
+              <div key={g.id} className="flex flex-col gap-2 border border-line/60 p-2 sm:flex-row sm:items-center">
+                <input
+                  className={inputCls}
+                  value={groupEdits[g.id] ?? g.name}
+                  onChange={(e) => setGroupEdits({ ...groupEdits, [g.id]: e.target.value })}
+                  aria-label="গ্রুপের নাম"
+                />
+                <span className="shrink-0 text-xs text-muted-foreground">{groupCount(g.id)}টি পণ্য</span>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    disabled={!!busy || (groupEdits[g.id] ?? g.name).trim() === g.name}
+                    onClick={() =>
+                      void runAction(
+                        `group-${g.id}`,
+                        () => saveGroup({ data: { id: g.id, name: (groupEdits[g.id] ?? g.name).trim() } }),
+                        "গ্রুপের নাম বদলানো হয়েছে।",
+                      )
+                    }
+                    className="min-h-11 border border-line px-3 py-2 text-xs text-foreground disabled:opacity-40"
+                  >
+                    নাম বদলান
+                  </button>
+                  <button
+                    disabled={!!busy}
+                    onClick={() => {
+                      if (
+                        !confirmBn(
+                          `"${g.name}" গ্রুপটি মুছবেন? এর ${groupCount(g.id)}টি পণ্য থাকবে, শুধু গ্রুপ থেকে বের হয়ে যাবে।`,
+                        )
+                      )
+                        return;
+                      void runAction(`group-del-${g.id}`, () => removeGroup({ data: { id: g.id } }), "গ্রুপ মোছা হয়েছে।");
+                    }}
+                    className="min-h-11 border border-line px-3 py-2 text-xs text-destructive disabled:opacity-40"
+                  >
+                    গ্রুপ মুছুন
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
+        {msg && <p className="mt-2 text-sm text-accent">{msg}</p>}
+      </Section>
+
+      <div className="grid gap-5 lg:grid-cols-5">
       <div className="lg:col-span-2" id="product-form">
         <Section title={form.id ? "পণ্য সম্পাদনা" : "নতুন পণ্য"}>
           <form onSubmit={submit} className="space-y-2">
@@ -733,12 +860,27 @@ function Products({ data }: { data: AdminData }) {
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
             />
-            <input
+            <label className="block text-[11px] uppercase text-muted-foreground">গ্রুপ</label>
+            <select
               className={inputCls}
-              placeholder="ক্যাটাগরি"
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            />
+              value={form.group_id}
+              onChange={(e) => setForm({ ...form, group_id: e.target.value })}
+            >
+              <option value="">কোনো গ্রুপ নয় / নতুন গ্রুপ লিখুন</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            {!form.group_id && (
+              <input
+                className={inputCls}
+                placeholder="নতুন গ্রুপের নাম (যেমন: Package, সাবান, তেল)"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+              />
+            )}
             <div className="grid grid-cols-2 gap-2">
               <input
                 className={inputCls}
@@ -844,7 +986,7 @@ function Products({ data }: { data: AdminData }) {
               filename="products.csv"
               rows={list.map((p) => ({
                 নাম: p.name,
-                ক্যাটাগরি: p.category,
+                গ্রুপ: p.category,
                 দাম: p.price,
                 স্টক: p.stock,
                 সক্রিয়: p.is_active ? "হ্যাঁ" : "না",
@@ -858,6 +1000,33 @@ function Products({ data }: { data: AdminData }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <select
+              className={inputCls}
+              value={groupFilter}
+              onChange={(e) => setGroupFilter(e.target.value)}
+              aria-label="গ্রুপ অনুযায়ী দেখুন"
+            >
+              <option value="all">সব গ্রুপ</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({groupCount(g.id)})
+                </option>
+              ))}
+              <option value="none">গ্রুপ ছাড়া</option>
+            </select>
+            <select
+              className={inputCls}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="স্ট্যাটাস অনুযায়ী দেখুন"
+            >
+              <option value="all">সব স্ট্যাটাস</option>
+              <option value="active">সক্রিয়</option>
+              <option value="inactive">নিষ্ক্রিয়</option>
+              <option value="featured">ফিচার্ড</option>
+            </select>
+          </div>
           {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
           <Table
             head={["পণ্য", "দাম", "স্টক", "স্ট্যাটাস", ""]}
@@ -865,12 +1034,32 @@ function Products({ data }: { data: AdminData }) {
               <span className="text-foreground">
                 {p.name}
                 {p.is_featured ? " ★" : ""}
-                <span className="block text-[11px] text-muted-foreground">{p.category}</span>
+                <span className="block text-[11px] text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
+                <select
+                  className="mt-1 w-full min-w-32 border border-line bg-ink px-2 py-2 text-xs text-foreground"
+                  value={p.group_id ?? ""}
+                  disabled={busy === `move-${p.id}`}
+                  aria-label="পণ্যের গ্রুপ বদলান"
+                  onChange={(e) =>
+                    void runAction(
+                      `move-${p.id}`,
+                      () => moveGroup({ data: { id: p.id, group_id: e.target.value || null } }),
+                      "পণ্যের গ্রুপ বদলানো হয়েছে।",
+                    )
+                  }
+                >
+                  <option value="">কোনো গ্রুপ নয়</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
               </span>,
               taka(p.price),
               <span className={p.stock === 0 ? "text-destructive" : p.stock <= 5 ? "text-accent" : ""}>{p.stock}</span>,
               p.is_active ? "সক্রিয়" : "নিষ্ক্রিয়",
-              <span className="flex gap-2">
+              <span className="flex flex-wrap gap-1">
                 <button
                   onClick={() => {
                     setMsg("");
@@ -879,7 +1068,8 @@ function Products({ data }: { data: AdminData }) {
                       id: p.id,
                       name: p.name,
                       description: p.description,
-                      category: p.category,
+                      category: p.group_id ? "" : p.category,
+                      group_id: p.group_id ?? "",
                       price: String(p.price),
                       compare_at_price: p.compare_at_price ? String(p.compare_at_price) : "",
                       image_url: p.image_url,
@@ -891,36 +1081,53 @@ function Products({ data }: { data: AdminData }) {
                       .getElementById("product-form")
                       ?.scrollIntoView({ behavior: "smooth", block: "start" });
                   }}
-                  className="text-xs text-brand"
+                  className="min-h-11 px-2 py-2 text-xs text-brand"
                 >
                   এডিট
                 </button>
                 <button
-                  disabled={busy === p.id}
-                  onClick={async () => {
-                    if (!confirmBn(`"${p.name}" পণ্যটি নিষ্ক্রিয় করবেন? দোকানে আর দেখাবে না।`)) return;
-                    setBusy(p.id);
-                    setErr("");
-                    setMsg("");
-                    try {
-                      await remove({ data: { id: p.id } });
-                      await qc.invalidateQueries({ queryKey: ["admin"] });
-                      await qc.invalidateQueries({ queryKey: ["products"] });
-                      setMsg(`"${p.name}" নিষ্ক্রিয় করা হয়েছে।`);
-                    } catch (e2) {
-                      setErr(e2 instanceof Error ? e2.message : "পণ্য নিষ্ক্রিয় করা যায়নি");
-                    } finally {
-                      setBusy("");
-                    }
-                  }}
-                  className="text-xs text-destructive disabled:opacity-40"
+                  disabled={!!busy}
+                  onClick={() =>
+                    void runAction(`copy-${p.id}`, () => duplicate({ data: { id: p.id } }), "পণ্যের কপি তৈরি হয়েছে (নিষ্ক্রিয় অবস্থায়)। এডিট করে সক্রিয় করুন।")
+                  }
+                  className="min-h-11 px-2 py-2 text-xs text-muted-foreground disabled:opacity-40"
                 >
-                  {busy === p.id ? "অপেক্ষা..." : "নিষ্ক্রিয়"}
+                  কপি
+                </button>
+                <button
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (p.is_active && !confirmBn(`"${p.name}" পণ্যটি নিষ্ক্রিয় করবেন? দোকানে আর দেখাবে না।`)) return;
+                    void runAction(
+                      `active-${p.id}`,
+                      () => setActive({ data: { id: p.id, is_active: !p.is_active } }),
+                      p.is_active ? `"${p.name}" নিষ্ক্রিয় করা হয়েছে।` : `"${p.name}" সক্রিয় করা হয়েছে।`,
+                    );
+                  }}
+                  className="min-h-11 px-2 py-2 text-xs text-accent disabled:opacity-40"
+                >
+                  {p.is_active ? "নিষ্ক্রিয়" : "সক্রিয় করুন"}
+                </button>
+                <button
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (
+                      !confirmBn(
+                        `"${p.name}" পণ্যটি পুরোপুরি মুছে ফেলবেন? এটি আর ফেরত আনা যাবে না। অর্ডারে ব্যবহৃত পণ্য মোছা যাবে না, সেক্ষেত্রে নিষ্ক্রিয় করুন।`,
+                      )
+                    )
+                      return;
+                    void runAction(`del-${p.id}`, () => hardRemove({ data: { id: p.id } }), `"${p.name}" মুছে ফেলা হয়েছে।`);
+                  }}
+                  className="min-h-11 px-2 py-2 text-xs text-destructive disabled:opacity-40"
+                >
+                  মুছুন
                 </button>
               </span>,
             ])}
           />
         </Section>
+      </div>
       </div>
     </div>
   );
