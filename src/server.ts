@@ -56,7 +56,7 @@ async function sitemapResponse(): Promise<Response> {
   try {
     const res = await fetch(
       `${base}/rest/v1/products?select=id,updated_at&is_active=eq.true&order=created_at.asc&limit=1000`,
-      { headers: { apikey: key } },
+      { headers: { apikey: key }, signal: AbortSignal.timeout(15_000) },
     );
     if (res.ok) {
       const rows = (await res.json()) as { id: string; updated_at?: string }[];
@@ -75,6 +75,32 @@ async function sitemapResponse(): Promise<Response> {
     headers: {
       "content-type": "application/xml; charset=utf-8",
       "cache-control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+    },
+  });
+}
+
+
+// /health — uptime check: one publishable-key row read proves the server
+// and the database are both reachable. No data leaves (only ok/db flags),
+// never cached, short timeout so a hung DB reports 503 instead of hanging.
+async function healthResponse(): Promise<Response> {
+  const base = process.env["SUPABASE_URL"] || FALLBACK_SUPABASE_URL;
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] || FALLBACK_SUPABASE_PUBLISHABLE_KEY;
+  let db = false;
+  try {
+    const res = await fetch(`${base}/rest/v1/products?select=id&limit=1`, {
+      headers: { apikey: key },
+      signal: AbortSignal.timeout(5_000),
+    });
+    db = res.ok;
+  } catch {
+    db = false;
+  }
+  return new Response(JSON.stringify({ ok: db, db }), {
+    status: db ? 200 : 503,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
     },
   });
 }
@@ -123,6 +149,8 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      if (new URL(request.url).pathname === "/health")
+        return withSecurityHeaders(await healthResponse());
       if (new URL(request.url).pathname === "/sitemap.xml")
         return withSecurityHeaders(await sitemapResponse());
       const handler = await getServerEntry();

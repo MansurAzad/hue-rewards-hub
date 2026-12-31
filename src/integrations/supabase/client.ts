@@ -7,6 +7,22 @@ function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
 }
 
+
+// Default 15s timeout so a hung database connection cannot hang a request
+// forever; an explicit caller signal is still honoured (whichever fires
+// first wins).
+function withTimeoutSignal(init?: RequestInit): AbortSignal | null {
+  const timeout =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(15_000)
+      : undefined;
+  if (!timeout) return init?.signal ?? null;
+  if (!init?.signal) return timeout;
+  return typeof AbortSignal.any === "function"
+    ? AbortSignal.any([init.signal, timeout])
+    : init.signal;
+}
+
 function createSupabaseFetch(supabaseKey: string): typeof fetch {
   return (input, init) => {
     const headers = new Headers(
@@ -23,7 +39,7 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
     }
 
     headers.set('apikey', supabaseKey);
-    return fetch(input, { ...init, headers });
+    return fetch(input, { ...init, headers, signal: withTimeoutSignal(init) });
   };
 }
 

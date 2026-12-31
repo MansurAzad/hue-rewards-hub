@@ -9,7 +9,7 @@ import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
 import { taka, dateBn } from "@/lib/format";
 import { banglaError } from "@/lib/errors";
-import { Stars } from "@/routes/index";
+import { Stars } from "@/components/Stars";
 
 const productQuery = (id: string) =>
   queryOptions({
@@ -82,7 +82,35 @@ export const Route = createFileRoute("/product/$id")({
         { name: "twitter:image", content: image },
       ],
       links: [{ rel: "canonical", href: url }],
-      scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd) }],
+      scripts: [
+        { type: "application/ld+json", children: JSON.stringify(jsonLd) },
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "শপ", item: `${SITE_URL}/` },
+              ...(product.category
+                ? [
+                    {
+                      "@type": "ListItem",
+                      position: 2,
+                      name: product.category,
+                      item: `${SITE_URL}/#products`,
+                    },
+                  ]
+                : []),
+              {
+                "@type": "ListItem",
+                position: product.category ? 3 : 2,
+                name: product.name,
+                item: url,
+              },
+            ],
+          }),
+        },
+      ],
     };
   },
   component: ProductPage,
@@ -146,11 +174,26 @@ function ProductPage() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-5">
-        <nav className="text-xs text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">
-            শপ
-          </Link>{" "}
-          / <span className="text-brand">{product.category}</span> / {product.name}
+        <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground">
+          <ol className="flex flex-wrap items-center gap-1">
+            <li>
+              <Link to="/" className="hover:text-foreground">
+                শপ
+              </Link>
+            </li>
+            {product.category && (
+              <li className="flex items-center gap-1">
+                <span aria-hidden="true">/</span>
+                <span className="text-brand">{product.category}</span>
+              </li>
+            )}
+            <li className="flex min-w-0 items-center gap-1">
+              <span aria-hidden="true">/</span>
+              <span aria-current="page" className="truncate">
+                {product.name}
+              </span>
+            </li>
+          </ol>
         </nav>
 
         <div className="panel-card grid gap-0 md:grid-cols-2">

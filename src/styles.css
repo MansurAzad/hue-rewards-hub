@@ -1,6 +1,5 @@
 @import "tailwindcss" source(none);
 @source "../src";
-@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -271,6 +270,14 @@
       animation-range: entry 0% entry 40%;
     }
   }
+}
+/* Below-fold homepage sections: skip rendering work until scrolled near.
+   contain-intrinsic-size reserves ~600px so the scrollbar stays stable;
+   `auto` in the size lets the browser remember the real height after the
+   first render. Never on the featured section (it holds the LCP image). */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
 }
 @keyframes reveal-in {
   from { opacity: 0; transform: translateY(16px); }
