@@ -7,6 +7,23 @@
 /*
  * Cartiva Mart design system — "diagonal kinetic energy".
  * All colors are oklch semantic tokens. Never hardcode colors in components.
+ *
+ * Designer methods applied (owner-approved 2027-01-01, Instagram reel
+ * "7 designer methods"; the 3D hero and heavy GSAP scroll animation were
+ * deliberately skipped so mobile stays fast — a light CSS scroll reveal
+ * is used instead):
+ *  1. Design system: colour, font and spacing tokens live only here.
+ *  2. 8-point grid: spacing steps are multiples of 8px (4px half-step
+ *     only inside small controls). Tailwind's scale already follows
+ *     this; the --space-* tokens below name the steps we use.
+ *  3. Type scale: .type-display / .type-h2 / .type-body / .type-label.
+ *     Bangla conjuncts must never break: no letter-spacing, and heading
+ *     line-height stays >= 1.35.
+ *  4. 60-30-10 colour rule: ~60% neutral background (ink), ~30% panel /
+ *     secondary surfaces, ~10% brand + accent for actions and highlights.
+ *     Holds in both light and dark; dark button colours are unchanged.
+ *  7. Micro interactions: hover/press/focus feedback on cards, chips,
+ *     links and inputs, all disabled under prefers-reduced-motion.
  */
 
 @theme inline {
@@ -48,6 +65,21 @@
   --color-sidebar-accent-foreground: var(--accent-foreground);
   --color-sidebar-border: var(--line);
   --color-sidebar-ring: var(--ring);
+}
+
+/* 8-point spacing scale (method 2) + type scale steps (method 3).
+   Mode-independent, so they live outside :root/.dark colour tokens. */
+:root {
+  --space-1: 0.5rem; /* 8px */
+  --space-2: 1rem; /* 16px */
+  --space-3: 1.5rem; /* 24px */
+  --space-4: 2rem; /* 32px */
+  --space-6: 3rem; /* 48px */
+  --space-8: 4rem; /* 64px */
+  --text-label: 0.75rem; /* 12px, smallest readable Bangla */
+  --text-body: 1rem; /* 16px calm body */
+  --text-h2: 1.625rem; /* 26px section headline, mobile */
+  --text-display: 2.25rem; /* 36px hero headline, mobile */
 }
 
 /* Light mode (default tokens; dark is applied with the .dark class on <html>) */
@@ -185,6 +217,75 @@
 }
 .dark .btn-secondary:not(:disabled):hover {
   background-color: oklch(0.9 0.01 260);
+}
+
+/* Type scale (method 3): big headline, calm body, clear labels.
+   No letter-spacing anywhere — it breaks Bangla conjuncts. */
+@utility type-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+@utility type-h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+@utility type-body {
+  font-size: var(--text-body);
+  line-height: 1.6;
+}
+@utility type-label {
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Micro interactions (method 7): every click/hover gets a light answer.
+   Hover lift only where a real pointer exists, so touch never sticks. */
+@utility card-lift {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+@media (hover: hover) {
+  .card-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 24px oklch(0.2 0.02 260 / 0.12);
+  }
+}
+.card-lift:active {
+  transform: scale(0.99);
+}
+
+/* Light scroll reveal instead of heavy GSAP (methods 5/6 skipped for
+   mobile speed): pure CSS, content is visible by default and only
+   animates where scroll-driven animations are supported. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal-in 0.6s ease-out both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+  }
+}
+@keyframes reveal-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-lift,
+  .btn-primary,
+  .btn-secondary {
+    transition: none;
+  }
+  .card-lift:hover,
+  .card-lift:active {
+    transform: none;
+  }
 }
 
 @layer base {
@@ -335,6 +436,31 @@
     min-height: 2.75rem;
     max-width: 100%;
     min-width: 0;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--brand) 18%, transparent);
+  }
+  /* Links answer hover with the brand colour (micro interaction) */
+  a {
+    transition: color 0.15s ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    input,
+    select,
+    textarea,
+    a,
+    button {
+      transition: none;
+    }
+    button:not(:disabled):active,
+    .btn-primary:active,
+    .btn-secondary:active {
+      transform: none;
+    }
   }
 
   /* The 44px rule above must not stretch checkboxes/radios */
