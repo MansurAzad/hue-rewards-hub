@@ -144,6 +144,13 @@ export default {
           "cache-control",
           "public, s-maxage=60, stale-while-revalidate=300",
         );
+        // Vercel rewrites Cache-Control on function responses; the CDN
+        // headers are what actually make the edge cache the page.
+        headers.set("cdn-cache-control", "public, s-maxage=60, stale-while-revalidate=300");
+        headers.set(
+          "vercel-cdn-cache-control",
+          "public, s-maxage=60, stale-while-revalidate=300",
+        );
         return new Response(out.body, { status: out.status, headers });
       }
       return out;
