@@ -118,12 +118,12 @@ function AdminPanel() {
           </Link>
         </div>
 
-        <div className="tab-scroll -mx-3 flex gap-2 px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           {TABS.map(([key, label]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
-              className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-3.5 py-2 font-display text-sm uppercase sm:px-4 ${
+              className={`min-h-11 min-w-0 rounded-xl border px-1.5 py-2 font-display text-[13px] uppercase leading-tight sm:px-4 sm:text-sm ${
                 tab === key ? "border-brand bg-brand text-primary-foreground" : "border-line text-muted-foreground"
               }`}
             >
@@ -174,7 +174,7 @@ type AdminData = Awaited<ReturnType<typeof getAdminData>>;
 
 function Card({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
-    <div className="panel-card min-w-0 p-3.5 sm:p-4">
+    <div className="panel-card h-full min-w-0 p-3.5 sm:p-4">
       <p className="text-xs uppercase text-muted-foreground">{label}</p>
       <p className={`mt-1 break-words font-display text-xl tabular-nums leading-snug sm:text-2xl ${tone ?? "text-foreground"}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
@@ -296,8 +296,36 @@ function Overview({ data }: { data: AdminData }) {
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">কোনো তথ্য নেই।</p>;
   return (
-    <div className="table-scroll -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
-      <table className="w-full min-w-[30rem] text-sm">
+    <>
+      {/* Mobile: every row is a card inside the screen — no sideways scroll */}
+      <div className="space-y-2.5 md:hidden">
+        {rows.map((r, i) => (
+          <div key={i} className="min-w-0 rounded-2xl border border-line bg-ink p-3.5">
+            <div className="min-w-0 break-words text-[15px] font-medium leading-snug text-foreground [&_button]:min-h-11 [&_input]:w-full [&_select]:w-full">
+              {r[0]}
+            </div>
+            {r.length > 1 && (
+              <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-line/50 pt-2.5">
+                {r.slice(1).map((c, j) => {
+                  const label = head[j + 1] ?? "";
+                  const wide = label === "" || label === "অ্যাকশন" || label === "ওয়ালেট সমন্বয়" || label === "নতুন স্টক" || label === "বিবরণ" || label === "মন্তব্য" || label === "মাধ্যম";
+                  return (
+                    <div key={j} className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
+                      {label && <dt className="text-[11px] uppercase text-muted-foreground">{label}</dt>}
+                      <dd className="min-w-0 break-words text-sm text-muted-foreground [&_button]:min-h-11 [&_input]:w-full [&_select]:w-full [&_span]:max-w-full">
+                        {c}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+          </div>
+        ))}
+      </div>
+      {/* Larger screens: table */}
+      <div className="table-scroll hidden md:block">
+      <table className="w-full min-w-[36rem] text-sm">
         <thead>
           <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
             {head.map((h) => (
@@ -319,7 +347,8 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -424,8 +453,8 @@ function Orders({ data }: { data: AdminData }) {
       <div className="space-y-2">
         {view.length === 0 && <p className="text-sm text-muted-foreground">কোনো অর্ডার পাওয়া যায়নি।</p>}
         {view.map((o) => (
-          <div key={o.id} className="border border-line bg-ink p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div key={o.id} className="min-w-0 rounded-2xl border border-line bg-ink p-3.5">
+            <div className="flex flex-col gap-2.5 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
                 <p className="font-display text-foreground">
                   {o.customer_name} ·{" "}
@@ -446,8 +475,8 @@ function Orders({ data }: { data: AdminData }) {
                   {dateTimeBn(o.created_at)} · #{o.id.slice(0, 8)} · {o.is_inside_dhaka ? "ঢাকা" : "ঢাকার বাইরে"}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-display text-brand">{taka(o.total)}</span>
+              <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+                <span className="font-display text-lg text-brand">{taka(o.total)}</span>
                 <span className={`text-xs ${statusTone(o.status)}`}>{ORDER_STATUS_BN[o.status] ?? o.status}</span>
                 <select
                   value={o.status}
@@ -804,7 +833,7 @@ function Products({ data }: { data: AdminData }) {
         ) : (
           <div className="space-y-2">
             {groups.map((g) => (
-              <div key={g.id} className="flex flex-col gap-2 border border-line/60 p-2 sm:flex-row sm:items-center">
+              <div key={g.id} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-line/60 bg-ink p-3 sm:flex-row sm:items-center">
                 <input
                   className={inputCls}
                   value={groupEdits[g.id] ?? g.name}
@@ -812,7 +841,7 @@ function Products({ data }: { data: AdminData }) {
                   aria-label="গ্রুপের নাম"
                 />
                 <span className="shrink-0 text-xs text-muted-foreground">{groupCount(g.id)}টি পণ্য</span>
-                <div className="flex shrink-0 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                   <button
                     disabled={!!busy || (groupEdits[g.id] ?? g.name).trim() === g.name}
                     onClick={() =>
@@ -888,7 +917,7 @@ function Products({ data }: { data: AdminData }) {
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
               />
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 className={inputCls}
                 placeholder="দাম"
@@ -926,7 +955,7 @@ function Products({ data }: { data: AdminData }) {
                 ))}
               </div>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 className={inputCls}
                 placeholder="ছবির লিংক যোগ করুন (https://...)"
@@ -936,7 +965,7 @@ function Products({ data }: { data: AdminData }) {
               />
               <button type="button" disabled={!form.image_url.trim() || form.image_urls.length >= 10}
                 onClick={() => setForm((f) => ({ ...f, image_urls: [...f.image_urls, f.image_url.trim()].slice(0,10), image_url: "" }))}
-                className="min-h-11 shrink-0 border border-line px-3 text-xs disabled:opacity-40">লিংক যোগ</button>
+                className="min-h-11 w-full shrink-0 border border-line px-3 text-xs disabled:opacity-40 sm:w-auto">লিংক যোগ</button>
             </div>
             <label className="block text-xs uppercase text-muted-foreground">
               অথবা ছবি আপলোড করুন (একসঙ্গে একাধিক, প্রতিটি সর্বোচ্চ ৫ MB)
@@ -1026,7 +1055,7 @@ function Products({ data }: { data: AdminData }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <div className="mb-3 grid grid-cols-2 gap-2">
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select
               className={inputCls}
               value={groupFilter}
@@ -1062,7 +1091,7 @@ function Products({ data }: { data: AdminData }) {
                 {p.is_featured ? " ★" : ""}
                 <span className="block text-xs text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
                 <select
-                  className="mt-1 min-h-11 w-full min-w-32 rounded-lg border border-line bg-ink px-2 py-2 text-sm text-foreground"
+                  className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-2 py-2 text-sm text-foreground"
                   value={p.group_id ?? ""}
                   disabled={busy === `move-${p.id}`}
                   aria-label="পণ্যের গ্রুপ বদলান"
@@ -1188,7 +1217,7 @@ function Stock({ data }: { data: AdminData }) {
           <span className="text-foreground">{p.name}</span>,
           <span className={p.stock === 0 ? "text-destructive" : p.stock <= 5 ? "text-accent" : ""}>{p.stock}</span>,
           <input
-            className="min-h-11 w-24 min-w-0 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground md:w-24"
             placeholder="নতুন সংখ্যা"
             value={values[p.id] ?? ""}
             onChange={(e) => setValues({ ...values, [p.id]: e.target.value })}
@@ -1468,7 +1497,7 @@ function Users({ data }: { data: AdminData }) {
           u.is_active ? <span className="text-accent">অ্যাক্টিভ</span> : "ইনঅ্যাক্টিভ",
           <span className="flex gap-1">
             <input
-              className="min-h-11 w-20 min-w-0 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground"
+              className="min-h-11 w-full min-w-0 flex-1 rounded-lg border border-line bg-ink px-2 py-1 text-sm text-foreground md:w-20 md:flex-none"
               placeholder="±৳"
               value={amounts[u.id] ?? ""}
               onChange={(e) => setAmounts({ ...amounts, [u.id]: e.target.value })}
@@ -2072,7 +2101,7 @@ function SiteSettings() {
       >
         <div className="grid gap-2 md:grid-cols-2">
           {SITE_TOGGLES.map((t) => (
-            <label key={t.key} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border border-line/60 p-3">
+            <label key={t.key} className="flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line/60 bg-ink p-3.5">
               <span>
                 <span className="block text-sm text-foreground">{t.label}</span>
                 <span className="block text-xs text-muted-foreground">{t.hint}</span>
@@ -2113,7 +2142,7 @@ function SiteSettings() {
         </div>
         {err && <p className="text-sm text-destructive">{err}</p>}
         {msg && <p className="text-sm text-accent">{msg}</p>}
-        <button disabled={busy} className="clip-diag min-h-11 bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40">
+        <button disabled={busy} className="clip-diag min-h-11 w-full bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:w-auto">
           {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
         </button>
       </form>

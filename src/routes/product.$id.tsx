@@ -190,7 +190,7 @@ function ProductPage() {
                     )}
                   </div>
                   {images.length > 1 && (
-                    <div className="tab-scroll flex gap-2 p-2">
+                    <div className="flex flex-wrap gap-2 p-2">
                       {images.map((src, i) => (
                         <button
                           key={`${src}-${i}`}

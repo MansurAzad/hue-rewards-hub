@@ -253,9 +253,9 @@ function ProfilePage() {
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {(addresses ?? []).map((a) => (
-                    <div key={a.id} className="border border-line bg-ink p-4">
-                      <div className="flex items-center justify-between">
-                        <p className="font-display text-foreground">
+                    <div key={a.id} className="min-w-0 rounded-2xl border border-line bg-ink p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="min-w-0 break-words font-display text-foreground">
                           {a.label} {a.is_default && <span className="text-xs text-accent">· ডিফল্ট</span>}
                         </p>
                         <div className="flex shrink-0 gap-1 text-sm">
@@ -281,7 +281,7 @@ function ProfilePage() {
                               await deleteAddressFn({ data: { id: a.id } });
                               await qc.invalidateQueries({ queryKey: ["addresses"] });
                             }}
-                            className="text-destructive"
+                            className="min-h-11 px-2 text-destructive"
                           >
                             মুছুন
                           </button>
@@ -318,7 +318,7 @@ function ProfilePage() {
                 <div className="md:col-span-2">
                   {pwErr && <p className="text-sm text-destructive">{pwErr}</p>}
                   {pwMsg && <p className="text-sm text-accent">{pwMsg}</p>}
-                  <button className="mt-2 border border-line px-6 py-2.5 font-display text-foreground hover:border-brand">
+                  <button className="mt-2 min-h-11 w-full border border-line px-6 py-2.5 font-display text-foreground hover:border-brand sm:w-auto">
                     পাসওয়ার্ড বদলান
                   </button>
                 </div>

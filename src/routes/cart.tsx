@@ -33,9 +33,9 @@ function CartPage() {
             </Link>
           </div>
         ) : (
-          <div className="panel-card divide-y divide-line">
+          <div className="space-y-2.5">
             {items.map((i) => (
-              <div key={i.id} className="flex items-start gap-3 p-4 sm:items-center sm:gap-4">
+              <div key={i.id} className="panel-card flex min-w-0 items-start gap-3 p-4 sm:items-center sm:gap-4">
                 <img src={i.image_url || "/images/placeholder.svg"} alt={i.name} loading="lazy" decoding="async" width={128} height={128} className="size-16 shrink-0 rounded-lg bg-white object-contain sm:size-20" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-display leading-snug text-foreground">{i.name}</p>
@@ -58,11 +58,11 @@ function CartPage() {
                 </div>
               </div>
             ))}
-            <div className="flex items-center justify-between p-4">
+            <div className="panel-card flex items-center justify-between p-4">
               <span className="font-display uppercase text-muted-foreground">মোট</span>
               <span className="font-display text-2xl tabular-nums text-foreground">{taka(total)}</span>
             </div>
-            <div className="p-4">
+            <div>
               <Link
                 to="/checkout"
                 className="btn-primary w-full py-3.5 text-base sm:text-lg"

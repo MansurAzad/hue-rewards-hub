@@ -126,7 +126,7 @@ function Dashboard() {
 
             <section className="panel-card p-4 sm:p-6">
               <p className="font-display uppercase text-muted-foreground">আমার রেফারেল লিংক</p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <code className="min-w-0 flex-1 break-all border border-line bg-ink px-3 py-2.5 text-sm text-foreground">
                   {referralLink}
                 </code>
@@ -162,7 +162,7 @@ function Dashboard() {
               <p className="mb-3 font-display uppercase text-muted-foreground">লেভেল অনুযায়ী টিম ও আয়</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {data.levels.slice(0, maxLevels).map((l) => (
-                  <div key={l.level} className="border border-line bg-ink p-3">
+                  <div key={l.level} className="min-w-0 rounded-2xl border border-line bg-ink p-3">
                     <p className="font-display text-xs uppercase text-muted-foreground">লেভেল {l.level}</p>
                     <p className="font-display text-xl tabular-nums text-foreground">{l.members} জন</p>
                     <p className="text-xs text-muted-foreground">অ্যাক্টিভ: {l.active}</p>
@@ -178,7 +178,7 @@ function Dashboard() {
                   <p className="mb-2 font-display text-xs uppercase text-muted-foreground">সরাসরি রেফার (লেভেল ১)</p>
                   <div className="flex flex-wrap gap-2">
                     {data.directs.map((d) => (
-                      <span key={d.referral_code} className="border border-line bg-ink px-3 py-1.5 text-xs">
+                      <span key={d.referral_code} className="max-w-full break-words rounded-full border border-line bg-ink px-3 py-1.5 text-xs">
                         {d.full_name || "নামহীন"} · {d.is_active ? "অ্যাক্টিভ" : "ইনঅ্যাক্টিভ"}
                       </span>
                     ))}
@@ -215,7 +215,30 @@ function Dashboard() {
                 {data.orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো অর্ডার নেই।</p>
                 ) : (
-                  <div className="table-scroll -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+                  <>
+                  <div className="space-y-2.5 md:hidden">
+                    {data.orders.map((o) => (
+                      <div key={o.id} className="min-w-0 rounded-2xl border border-line bg-ink p-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm text-muted-foreground">{dateBn(o.created_at)}</p>
+                            <p className={`mt-0.5 text-sm ${statusTone(o.status)}`}>
+                              {ORDER_STATUS_BN[o.status] ?? o.status}
+                            </p>
+                          </div>
+                          <p className="shrink-0 font-display text-lg tabular-nums text-foreground">{taka(o.total)}</p>
+                        </div>
+                        <Link
+                          to="/orders/$id"
+                          params={{ id: o.id }}
+                          className="mt-2.5 flex min-h-11 items-center justify-center rounded-xl border border-line text-sm text-brand"
+                        >
+                          বিস্তারিত →
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="table-scroll hidden md:block">
                     <table className="w-full min-w-[30rem] text-sm">
                       <thead>
                         <tr className="border-b border-line text-left font-display text-xs uppercase text-muted-foreground">
@@ -243,6 +266,7 @@ function Dashboard() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
 
                 <div className="mb-3 mt-6 flex items-center justify-between">
@@ -269,9 +293,9 @@ function Dashboard() {
                 {data.transactions.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো লেনদেন নেই।</p>
                 ) : (
-                  <div className="space-y-1 text-sm">
+                  <div className="space-y-2 text-sm">
                     {data.transactions.map((t) => (
-                      <div key={t.id} className="flex items-start justify-between gap-3 border-b border-line/40 py-2">
+                      <div key={t.id} className="flex min-w-0 items-start justify-between gap-3 rounded-2xl border border-line/60 bg-ink p-3">
                         <span className="min-w-0 break-words text-muted-foreground">
                           {t.description}
                           <span className="ml-2 text-xs text-muted-foreground/70">{dateBn(t.created_at)}</span>
@@ -304,7 +328,7 @@ function Dashboard() {
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder={`পরিমাণ (সর্বনিম্ন ${minWithdrawal})`}
-                    className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                    className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
                   <label htmlFor="withdraw-method" className="block text-xs uppercase text-muted-foreground">
                     মাধ্যম
@@ -313,7 +337,7 @@ function Dashboard() {
                     id="withdraw-method"
                     value={method}
                     onChange={(e) => setMethod(e.target.value)}
-                    className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                    className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   >
                     <option value="bkash">বিকাশ</option>
                     <option value="nagad">নগদ</option>
@@ -329,7 +353,7 @@ function Dashboard() {
                     value={account}
                     onChange={(e) => setAccount(e.target.value)}
                     placeholder="অ্যাকাউন্ট নম্বর"
-                    className="w-full border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
+                    className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand"
                   />
                   {err && <p className="text-sm text-destructive">{err}</p>}
                   {msg && <p className="text-sm text-accent">{msg}</p>}
@@ -340,9 +364,9 @@ function Dashboard() {
                 )}
 
                 {data.withdrawals.length > 0 && (
-                  <div className="mt-4 space-y-1 text-sm">
+                  <div className="mt-4 space-y-2 text-sm">
                     {data.withdrawals.map((w) => (
-                      <div key={w.id} className="flex items-start justify-between gap-3 border-b border-line/40 py-2">
+                      <div key={w.id} className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-2xl border border-line/60 bg-ink p-3">
                         <span className="text-muted-foreground">
                           {taka(w.amount)} · {w.method}
                         </span>
@@ -365,7 +389,7 @@ function Dashboard() {
 
 function Stat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent?: boolean }) {
   return (
-    <div className="panel-card min-w-0 p-3.5 sm:p-4">
+    <div className="panel-card h-full min-w-0 p-3.5 sm:p-4">
       <p className="text-xs uppercase text-muted-foreground">{label}</p>
       <p className={`mt-1 break-words font-display text-xl tabular-nums leading-snug sm:text-2xl ${accent ? "text-accent" : "text-foreground"}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
