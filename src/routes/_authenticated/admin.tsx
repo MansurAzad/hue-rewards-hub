@@ -2276,7 +2276,7 @@ function SiteSettings() {
           <label className="mb-1 block text-xs uppercase text-muted-foreground">Default theme (নতুন visitor-এর জন্য)</label>
           <select
             className={inputCls}
-            value={values["default_theme"] === "light" ? "light" : "dark"}
+            value={values["default_theme"] === "dark" ? "dark" : "light"}
             onChange={(e) => setForm({ ...values, default_theme: e.target.value })}
           >
             <option value="dark">Dark mode</option>
