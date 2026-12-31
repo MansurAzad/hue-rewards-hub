@@ -94,14 +94,14 @@ function AuthPage() {
         if (err) throw err;
         setInfo("পাসওয়ার্ড বদলানোর লিংক আপনার ইমেইলে পাঠানো হয়েছে। লিংকে ক্লিক করে নতুন পাসওয়ার্ড দিন।");
       } else if (mode === "reset") {
-        if (password.length < 6) throw new Error("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
+        if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
         const { error: err } = await supabase.auth.updateUser({ password });
         if (err) throw err;
         setInfo("পাসওয়ার্ড বদলানো হয়েছে। এখন ড্যাশবোর্ডে যাচ্ছেন...");
         setTimeout(() => navigate({ to: "/dashboard", replace: true }), 800);
       } else if (mode === "signup") {
         if (!/^01[3-9]\d{8}$/.test(phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
-        if (password.length < 6) throw new Error("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে");
+        if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
         const code = refCode.trim();
         if (code) {
           // Never let a wrong referral code vanish silently: verify it,

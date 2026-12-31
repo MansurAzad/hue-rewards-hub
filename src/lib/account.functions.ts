@@ -26,6 +26,20 @@ function rpcError(error: { message: string } | null, fallback: string): Error {
   return new Error(fallback);
 }
 
+// Site feature toggles must hold on the server too, not only hide the UI
+// (nine-risk audit 2027-01-01). Missing row = enabled (defaults).
+async function featureEnabled(
+  supabaseAdmin: Awaited<ReturnType<typeof adminClient>>,
+  key: string,
+): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from("site_settings")
+    .select("value")
+    .eq("key", key)
+    .maybeSingle();
+  return data?.value !== "0";
+}
+
 /* ------------------------------- dashboard ------------------------------- */
 
 export const getDashboard = createServerFn({ method: "GET" })
@@ -232,6 +246,8 @@ export const validateCoupon = createServerFn({ method: "POST" })
     // Coupon codes are not readable by ordinary users anymore; validate
     // server-side with the privileged client and return only the discount.
     const supabaseAdmin = await adminClient();
+    if (!(await featureEnabled(supabaseAdmin, "coupons_enabled")))
+      throw new Error("কুপন ব্যবহার এখন বন্ধ আছে");
     const { data: coupon, error } = await supabaseAdmin
       .from("coupons")
       .select("*")
@@ -300,6 +316,8 @@ export const placeOrder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const supabaseAdmin = await adminClient();
+    if (data.coupon && !(await featureEnabled(supabaseAdmin, "coupons_enabled")))
+      throw new Error("কুপন ব্যবহার এখন বন্ধ আছে");
 
     // One DB transaction: order + items + stock + coupon, idempotent on the
     // client key — a double-click/retry returns the original order instead
@@ -365,6 +383,8 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
     // Atomic in the DB: profile row lock + active/minimum/balance-minus-
     // pending checks + duplicate guard + insert, in one transaction.
     const supabaseAdmin = await adminClient();
+    if (!(await featureEnabled(supabaseAdmin, "withdrawals_enabled")))
+      throw new Error("টাকা উত্তোলনের অনুরোধ এখন বন্ধ আছে");
     const { error } = await supabaseAdmin.rpc("request_withdrawal" as never, {
       _user_id: context.userId,
       _amount: data.amount,

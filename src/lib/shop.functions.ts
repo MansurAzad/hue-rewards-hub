@@ -26,12 +26,22 @@ function publicClient() {
 // database for every visitor. 30s staleness is fine for display data;
 // orders always re-check stock/price atomically in the database.
 const memo = new Map<string, { at: number; value: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
+// Single-flight: concurrent cold requests share one database load instead
+// of stampeding the database during a traffic spike.
 async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
-  const value = await load();
-  memo.set(key, { at: Date.now(), value });
-  return value;
+  const pending = inflight.get(key);
+  if (pending) return pending as Promise<T>;
+  const promise = load()
+    .then((value) => {
+      memo.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, promise);
+  return promise;
 }
 
 type RatingMap = Record<string, { rating: number; count: number }>;
@@ -63,7 +73,8 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
     .from("products")
     .select(PRODUCT_COLUMNS)
     .eq("is_active", true)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .limit(500);
   if (error) throw new Error(error.message);
   const products = data ?? [];
   const ratings = await ratingsFor(products.map((p) => p.id));
@@ -77,7 +88,8 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
 
 export const getProduct = createServerFn({ method: "GET" })
   .inputValidator((data: { id: string }) => data)
-  .handler(async ({ data }) => {
+  .handler(async ({ data }) =>
+    cached(`product:${data.id}`, 30_000, async () => {
     const client = publicClient();
     const { data: row, error } = await client
       .from("products")
@@ -109,7 +121,8 @@ export const getProduct = createServerFn({ method: "GET" })
     const rating = count === 0 ? 0 : Math.round((list.reduce((s, r) => s + Number(r.rating), 0) / count) * 10) / 10;
 
     return { ...row, rating, review_count: count, reviews: list, related: related ?? [] };
-  });
+    }),
+  );
 
 // Public display defaults (owner's commission rule). Used only when the
 // server cannot read commission_settings, for example when the hosting
@@ -132,7 +145,8 @@ const DEFAULT_PUBLIC_SETTINGS: Record<string, number> = {
   free_delivery_min: 0,
 };
 
-export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () => {
+export const getPublicCommissionSettings = createServerFn({ method: "GET" }).handler(async () =>
+  cached("commission-settings", 30_000, async () => {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin.from("commission_settings").select("key, value");
@@ -149,7 +163,8 @@ export const getPublicCommissionSettings = createServerFn({ method: "GET" }).han
     console.error("[shop] commission settings fallback:", error);
     return { ...DEFAULT_PUBLIC_SETTINGS };
   }
-});
+  }),
+);
 
 // Referral-code check for the signup form, so a wrong code is caught
 // before the account is created instead of silently losing the bonus.
