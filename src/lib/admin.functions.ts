@@ -843,6 +843,127 @@ export const setUserRole = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// Admin creates a user (or another admin) directly from the panel.
+// The auth user is created with the service-role client and a confirmed
+// email; the signup trigger then makes the profile, referral code and
+// 'user' role. Referrer (code or email) is resolved and validated BEFORE
+// creation and passed as signup metadata so the trigger sets referred_by.
+// A brand-new user cannot form a referral cycle (nobody points to them
+// yet); the self-referral case is impossible because the referrer must
+// already exist. If any step after creation fails, the auth user is
+// deleted again so no half-made account is left behind.
+export const createUserByAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      fullName: string;
+      email: string;
+      password: string;
+      phone?: string;
+      referrer?: string;
+      role: "user" | "admin";
+      isActive: boolean;
+    }) => {
+      const fullName = (data.fullName ?? "").trim().slice(0, 100);
+      if (fullName.length < 2) throw new Error("নাম সঠিকভাবে লিখুন");
+      const email = (data.email ?? "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200)
+        throw new Error("সঠিক ইমেইল ঠিকানা দিন");
+      const password = data.password ?? "";
+      if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
+        throw new Error("পাসওয়ার্ড দুর্বল: কমপক্ষে ৮ অক্ষর, ইংরেজি অক্ষর ও সংখ্যা দুটোই থাকতে হবে");
+      const phone = (data.phone ?? "").trim().slice(0, 20);
+      if (phone && !/^[+0-9][0-9\s-]{9,18}$/.test(phone))
+        throw new Error("মোবাইল নম্বর সঠিকভাবে দিন, অথবা ঘরটি খালি রাখুন");
+      const referrer = (data.referrer ?? "").trim().slice(0, 200);
+      const role = data.role === "admin" ? "admin" : "user";
+      return { fullName, email, password, phone, referrer, role, isActive: !!data.isActive };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+
+    // Duplicate email check first (profiles mirrors auth emails).
+    const { data: existing } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .ilike("email", data.email)
+      .maybeSingle();
+    if (existing) throw new Error("এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট আছে");
+
+    // Resolve referrer by referral code or email, before creating.
+    let referrerCode = "";
+    if (data.referrer) {
+      const byCode = await supabaseAdmin
+        .from("profiles")
+        .select("id, referral_code, email")
+        .ilike("referral_code", data.referrer)
+        .maybeSingle();
+      const ref =
+        byCode.data ??
+        (
+          await supabaseAdmin
+            .from("profiles")
+            .select("id, referral_code, email")
+            .ilike("email", data.referrer)
+            .maybeSingle()
+        ).data;
+      if (!ref) throw new Error("রেফারার পাওয়া যায়নি — সঠিক রেফারেল কোড বা ইমেইল দিন, অথবা ঘরটি খালি রাখুন");
+      if (ref.email.toLowerCase() === data.email)
+        throw new Error("নিজেকে নিজের রেফারার করা যাবে না");
+      referrerCode = ref.referral_code;
+    }
+
+    const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.fullName,
+        phone: data.phone,
+        ...(referrerCode ? { referral_code: referrerCode } : {}),
+      },
+    });
+    if (createError || !created?.user) {
+      const msg = createError?.message ?? "";
+      if (/already|exists|registered/i.test(msg))
+        throw new Error("এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট আছে");
+      if (/password/i.test(msg))
+        throw new Error("পাসওয়ার্ড দুর্বল: কমপক্ষে ৮ অক্ষর, ইংরেজি অক্ষর ও সংখ্যা দুটোই থাকতে হবে");
+      throw new Error("ইউজার তৈরি করা যায়নি, আবার চেষ্টা করুন");
+    }
+    const newId = created.user.id;
+
+    try {
+      // Trigger made profile + referral code + 'user' role; verify and
+      // apply name/phone/active exactly as the admin entered.
+      const { data: profile, error: profileError } = await supabaseAdmin
+        .from("profiles")
+        .update({ full_name: data.fullName, phone: data.phone, email: data.email, is_active: data.isActive })
+        .eq("id", newId)
+        .select("id, referral_code, referred_by")
+        .single();
+      if (profileError || !profile) throw new Error("profile");
+      if (data.role === "admin") {
+        const { error: roleError } = await supabaseAdmin
+          .from("user_roles")
+          .upsert({ user_id: newId, role: "admin" }, { onConflict: "user_id,role" });
+        if (roleError) throw new Error("role");
+      }
+      return {
+        ok: true,
+        email: data.email,
+        role: data.role,
+        referralCode: profile.referral_code,
+      };
+    } catch {
+      // Roll back the half-made account.
+      await supabaseAdmin.auth.admin.deleteUser(newId).catch(() => undefined);
+      throw new Error("ইউজার তৈরি সম্পূর্ণ হয়নি, আবার চেষ্টা করুন");
+    }
+  });
+
 export const sendNotification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { title: string; body: string; userId?: string }) => {

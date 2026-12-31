@@ -34,6 +34,7 @@ import {
   adjustWallet,
   setUserActive,
   setUserRole,
+  createUserByAdmin,
   sendNotification,
   saveSiteSettings,
 } from "@/lib/admin.functions";
@@ -1457,12 +1458,26 @@ function Users({ data }: { data: AdminData }) {
   const wallet = useServerFn(adjustWallet);
   const setActive = useServerFn(setUserActive);
   const setRole = useServerFn(setUserRole);
+  const createUser = useServerFn(createUserByAdmin);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const perPage = 20;
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    phone: "",
+    referrer: "",
+    role: "user" as "user" | "admin",
+    isActive: false,
+  });
+  const [creating, setCreating] = useState(false);
+  const [createErr, setCreateErr] = useState("");
+  const [createOk, setCreateOk] = useState("");
 
   const filtered = data.users.filter((u) =>
     `${u.full_name} ${u.phone} ${u.email} ${u.referral_code}`.toLowerCase().includes(q.trim().toLowerCase()),
@@ -1488,6 +1503,130 @@ function Users({ data }: { data: AdminData }) {
         />
       }
     >
+      <button
+        onClick={() => setShowCreate(!showCreate)}
+        className="mb-3 min-h-11 w-full rounded-xl border border-brand bg-brand px-4 py-2 font-display text-sm uppercase text-primary-foreground sm:w-auto"
+      >
+        {showCreate ? "ফর্ম বন্ধ করুন" : "+ নতুন ইউজার তৈরি"}
+      </button>
+      {createOk && <p className="mb-3 break-words text-sm text-accent">{createOk}</p>}
+      {showCreate && (
+        <div className="mb-4 min-w-0 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="font-display uppercase text-muted-foreground">নতুন ইউজার তৈরি</p>
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="min-w-0 text-sm text-muted-foreground">
+              নাম *
+              <input
+                className={`${inputCls} mt-1`}
+                value={form.fullName}
+                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                placeholder="পুরো নাম"
+                autoComplete="off"
+              />
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              ইমেইল *
+              <input
+                className={`${inputCls} mt-1`}
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="name@example.com"
+                autoComplete="off"
+              />
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              পাসওয়ার্ড * (কমপক্ষে ৮ অক্ষর, অক্ষর ও সংখ্যা)
+              <input
+                className={`${inputCls} mt-1`}
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="পাসওয়ার্ড দিন"
+                autoComplete="new-password"
+              />
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              মোবাইল (ঐচ্ছিক)
+              <input
+                className={`${inputCls} mt-1`}
+                type="tel"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="01XXXXXXXXX"
+                autoComplete="off"
+              />
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              রেফারার কোড / ইমেইল (ঐচ্ছিক)
+              <input
+                className={`${inputCls} mt-1`}
+                value={form.referrer}
+                onChange={(e) => setForm({ ...form, referrer: e.target.value })}
+                placeholder="রেফারেল কোড বা ইমেইল"
+                autoComplete="off"
+              />
+            </label>
+            <label className="min-w-0 text-sm text-muted-foreground">
+              ধরন *
+              <select
+                className={`${inputCls} mt-1`}
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value as "user" | "admin" })}
+              >
+                <option value="user">সাধারণ ইউজার</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              className="h-5 w-5 shrink-0"
+              checked={form.isActive}
+              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+            />
+            অ্যাক্টিভ করে তৈরি করুন (কমিশন পাওয়ার যোগ্য)
+          </label>
+          {form.role === "admin" && (
+            <p className="text-sm text-destructive">
+              সতর্কতা: Admin পুরো প্যানেল ও টাকার কাজ করতে পারবেন। নিশ্চিত হয়ে তৈরি করুন।
+            </p>
+          )}
+          {createErr && <p className="break-words text-sm text-destructive">{createErr}</p>}
+          <button
+            disabled={creating}
+            onClick={async () => {
+              if (
+                form.role === "admin" &&
+                !confirmBn(`${form.fullName || form.email}-কে Admin হিসেবে তৈরি করবেন? তিনি পুরো প্যানেল ও টাকার কাজ করতে পারবেন।`)
+              )
+                return;
+              setCreating(true);
+              setCreateErr("");
+              setCreateOk("");
+              try {
+                const res = await createUser({ data: form });
+                setCreateOk(
+                  `তৈরি হয়েছে: ${res.email} (${res.role === "admin" ? "Admin" : "সাধারণ ইউজার"}), রেফারেল কোড ${res.referralCode}। পাসওয়ার্ডটি ইউজারকে নিরাপদে জানিয়ে দিন।`,
+                );
+                setForm({ fullName: "", email: "", password: "", phone: "", referrer: "", role: "user", isActive: false });
+                setShowCreate(false);
+                setQ(res.email);
+                setPage(0);
+                await qc.invalidateQueries({ queryKey: ["admin"] });
+              } catch (e2) {
+                setCreateErr(e2 instanceof Error ? e2.message : "ইউজার তৈরি করা যায়নি");
+              } finally {
+                setCreating(false);
+              }
+            }}
+            className="min-h-11 w-full rounded-xl border border-brand bg-brand px-4 py-2 font-display text-sm uppercase text-primary-foreground disabled:opacity-40 sm:w-auto"
+          >
+            {creating ? "তৈরি হচ্ছে..." : "ইউজার তৈরি করুন"}
+          </button>
+        </div>
+      )}
       <input
         className={`${inputCls} mb-3`}
         placeholder="নাম / মোবাইল / ইমেইল / রেফারেল কোড"
