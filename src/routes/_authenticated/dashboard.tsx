@@ -215,6 +215,7 @@ function Dashboard() {
                 {data.orders.length === 0 ? (
                   <p className="text-sm text-muted-foreground">এখনো কোনো অর্ডার নেই।</p>
                 ) : (
+                  <>
                   <div className="space-y-2.5 md:hidden">
                     {data.orders.map((o) => (
                       <div key={o.id} className="min-w-0 rounded-2xl border border-line bg-ink p-3.5">
@@ -265,6 +266,7 @@ function Dashboard() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
 
                 <div className="mb-3 mt-6 flex items-center justify-between">
