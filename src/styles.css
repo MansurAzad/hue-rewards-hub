@@ -203,7 +203,7 @@
     min-height: 0;
   }
 
-  /* Wide tables scroll inside their card, never the whole page;
+  /* Tables render as cards on mobile; on larger screens they scroll inside their card, never the whole page;
      the first column stays visible while scrolling sideways. */
   .table-scroll {
     overflow-x: auto;
