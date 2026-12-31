@@ -127,7 +127,26 @@ export default {
         return withSecurityHeaders(await sitemapResponse());
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
+      const out = withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
+      // Public catalogue pages are identical for every visitor (account
+      // state loads client-side), so let Vercel's CDN serve them during
+      // traffic spikes instead of running SSR + DB queries per visitor.
+      // 60s fresh + stale-while-revalidate keeps stock/settings near-live;
+      // order placement still checks stock atomically in the database.
+      const path = new URL(request.url).pathname;
+      if (
+        request.method === "GET" &&
+        out.status === 200 &&
+        (path === "/" || path.startsWith("/product/"))
+      ) {
+        const headers = new Headers(out.headers);
+        headers.set(
+          "cache-control",
+          "public, s-maxage=60, stale-while-revalidate=300",
+        );
+        return new Response(out.body, { status: out.status, headers });
+      }
+      return out;
     } catch (error) {
       console.error(error);
       return withSecurityHeaders(

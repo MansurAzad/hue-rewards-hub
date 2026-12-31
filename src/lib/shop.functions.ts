@@ -21,6 +21,19 @@ function publicClient() {
   });
 }
 
+// Short in-memory cache per server instance: during a traffic spike the
+// public catalogue/settings are read from memory instead of hitting the
+// database for every visitor. 30s staleness is fine for display data;
+// orders always re-check stock/price atomically in the database.
+const memo = new Map<string, { at: number; value: unknown }>();
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const hit = memo.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
+  const value = await load();
+  memo.set(key, { at: Date.now(), value });
+  return value;
+}
+
 type RatingMap = Record<string, { rating: number; count: number }>;
 
 async function ratingsFor(productIds: string[]): Promise<RatingMap> {
@@ -44,7 +57,8 @@ async function ratingsFor(productIds: string[]): Promise<RatingMap> {
   return out;
 }
 
-export const listProducts = createServerFn({ method: "GET" }).handler(async () => {
+export const listProducts = createServerFn({ method: "GET" }).handler(async () =>
+  cached("products", 30_000, async () => {
   const { data, error } = await publicClient()
     .from("products")
     .select(PRODUCT_COLUMNS)
@@ -53,12 +67,13 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
   if (error) throw new Error(error.message);
   const products = data ?? [];
   const ratings = await ratingsFor(products.map((p) => p.id));
-  return products.map((p) => ({
-    ...p,
-    rating: ratings[p.id]?.rating ?? 0,
-    review_count: ratings[p.id]?.count ?? 0,
-  }));
-});
+    return products.map((p) => ({
+      ...p,
+      rating: ratings[p.id]?.rating ?? 0,
+      review_count: ratings[p.id]?.count ?? 0,
+    }));
+  }),
+);
 
 export const getProduct = createServerFn({ method: "GET" })
   .inputValidator((data: { id: string }) => data)
@@ -179,7 +194,8 @@ export const SITE_SETTING_DEFAULTS: Record<string, string> = {
   default_theme: "light",
 };
 
-export const getSiteSettings = createServerFn({ method: "GET" }).handler(async () => {
+export const getSiteSettings = createServerFn({ method: "GET" }).handler(async () =>
+  cached("site-settings", 30_000, async () => {
   try {
     const { data, error } = await publicClient().from("site_settings").select("key, value");
     if (error) throw new Error(error.message);
@@ -189,4 +205,5 @@ export const getSiteSettings = createServerFn({ method: "GET" }).handler(async (
   } catch {
     return { ...SITE_SETTING_DEFAULTS };
   }
-});
+  }),
+);
