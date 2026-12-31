@@ -280,7 +280,7 @@ function Checkout() {
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-primary w-full py-3.5 text-base sm:text-lg"
+                className="btn-primary sticky bottom-3 z-10 w-full py-3.5 text-base shadow-lg sm:static sm:text-lg sm:shadow-none"
               >
                 {busy && <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
                 {busy ? "পাঠানো হচ্ছে..." : "অর্ডার কনফার্ম করুন →"}
