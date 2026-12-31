@@ -38,6 +38,7 @@ import {
   sendNotification,
   saveSiteSettings,
   getBackupData,
+  getReconcileReport,
 } from "@/lib/admin.functions";
 import { getSiteSettings } from "@/lib/shop.functions";
 import {
@@ -676,6 +677,8 @@ const emptyProduct = {
   is_active: true,
   is_featured: false,
   commission_enabled: false,
+  // Optimistic-lock token loaded with the product; undefined for a new one.
+  version: undefined as number | undefined,
 };
 
 function Products({ data }: { data: AdminData }) {
@@ -787,6 +790,7 @@ function Products({ data }: { data: AdminData }) {
           is_active: form.is_active,
           is_featured: form.is_featured,
           commission_enabled: form.commission_enabled,
+          ...(form.id && form.version !== undefined ? { version: form.version } : {}),
         },
       });
       const wasEdit = !!form.id;
@@ -1149,6 +1153,7 @@ function Products({ data }: { data: AdminData }) {
                       is_active: p.is_active,
                       is_featured: p.is_featured,
                       commission_enabled: p.commission_enabled ?? false,
+                      version: p.version,
                     });
                     document
                       .getElementById("product-form")
@@ -1250,7 +1255,7 @@ function Stock({ data }: { data: AdminData }) {
               setBusy(p.id);
               setErr("");
               try {
-                await adjust({ data: { id: p.id, stock } });
+                await adjust({ data: { id: p.id, stock, version: p.version } });
                 setValues({ ...values, [p.id]: "" });
                 await qc.invalidateQueries({ queryKey: ["admin"] });
                 await qc.invalidateQueries({ queryKey: ["products"] });
@@ -2306,6 +2311,7 @@ function SiteSettings() {
           {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
         </button>
       </form>
+      <ReconcileCard />
       <div className="mt-6 rounded-2xl border border-line/60 bg-ink p-4">
         <p className="text-sm font-bold text-foreground">ডেটা ব্যাকআপ</p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -2325,8 +2331,12 @@ function SiteSettings() {
               const a = document.createElement("a");
               a.href = url;
               a.download = `cartiva-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              // Some browsers only honour the download when the anchor is
+              // in the document; revoke late so the download can start.
+              document.body.appendChild(a);
               a.click();
-              URL.revokeObjectURL(url);
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 10_000);
               setMsg("ব্যাকআপ ডাউনলোড হয়েছে। ফাইলটি নিরাপদ জায়গায় রাখুন।");
             } catch (e2) {
               setErr(e2 instanceof Error ? e2.message : "ব্যাকআপ ডাউনলোড করা যায়নি");
@@ -2337,5 +2347,103 @@ function SiteSettings() {
         </button>
       </div>
     </Section>
+  );
+}
+
+/* ---------------- Reconcile / health report ---------------- */
+
+// Read-only money-drift check. Every number should normally be 0 (pending
+// counts are just work waiting). Nothing here fixes anything by itself —
+// a non-zero mismatch is investigated and repaired deliberately.
+function ReconcileCard() {
+  const fetchReport = useServerFn(getReconcileReport);
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
+    queryKey: ["reconcile-report"],
+    queryFn: () => fetchReport(),
+    retry: 1,
+  });
+  const rows: { label: string; value: string; bad: boolean }[] = data
+    ? [
+        {
+          label: "ওয়ালেট ব্যালান্স ও লেজারের হিসাব মিলছে না এমন ইউজার",
+          value: `${data.walletMismatches} জন`,
+          bad: data.walletMismatches > 0,
+        },
+        {
+          label: "ডেলিভারি হয়েছে কিন্তু কমিশন দেওয়া হয়নি এমন অর্ডার",
+          value: `${data.deliveredUnpaidCommission}টি`,
+          bad: data.deliveredUnpaidCommission > 0,
+        },
+        {
+          label: "বাতিল হয়েছে কিন্তু স্টক/কমিশন/কুপন ফেরত বাকি এমন অর্ডার",
+          value: `${data.cancelledUnrestored}টি`,
+          bad: data.cancelledUnrestored > 0,
+        },
+        {
+          label: "ঋণাত্মক (negative) স্টকের পণ্য",
+          value: `${data.negativeStock}টি`,
+          bad: data.negativeStock > 0,
+        },
+        {
+          label: "পেন্ডিং উত্তোলনের অনুরোধ",
+          value:
+            data.pendingWithdrawals.count === 0
+              ? "০টি"
+              : `${data.pendingWithdrawals.count}টি (সবচেয়ে পুরনোটি ${data.pendingWithdrawals.oldestAgeDays ?? 0} দিনের)`,
+          bad: (data.pendingWithdrawals.oldestAgeDays ?? 0) >= 3,
+        },
+        {
+          label: "পেন্ডিং অর্ডার",
+          value:
+            data.pendingOrders.count === 0
+              ? "০টি"
+              : `${data.pendingOrders.count}টি (সবচেয়ে পুরনোটি ${data.pendingOrders.oldestAgeDays ?? 0} দিনের)`,
+          bad: (data.pendingOrders.oldestAgeDays ?? 0) >= 3,
+        },
+      ]
+    : [];
+  return (
+    <div className="mt-6 rounded-2xl border border-line/60 bg-ink p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold text-foreground">হিসাব মিল ও স্বাস্থ্য রিপোর্ট</p>
+        <button
+          type="button"
+          disabled={isFetching}
+          onClick={() => refetch()}
+          className="min-h-11 border border-line px-3 py-1 text-xs text-foreground disabled:opacity-40"
+        >
+          {isFetching ? "দেখা হচ্ছে..." : "আবার দেখুন"}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        টাকার হিসাবে কোনো গরমিল আছে কিনা এখানে দেখা যাবে। সব সংখ্যা ০ থাকাই স্বাভাবিক। এই রিপোর্ট
+        শুধু দেখায়, নিজে থেকে কিছু ঠিক করে না।
+      </p>
+      {isLoading ? (
+        <p className="mt-3 text-sm text-muted-foreground">লোড হচ্ছে...</p>
+      ) : error ? (
+        <p className="mt-3 text-sm text-destructive">
+          রিপোর্ট লোড করা যায়নি। {error.message}
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {rows.map((r) => (
+            <li
+              key={r.label}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 bg-panel px-3 py-2.5"
+            >
+              <span className="min-w-0 text-sm text-muted-foreground">{r.label}</span>
+              <span
+                className={`shrink-0 font-display text-sm font-bold tabular-nums ${
+                  r.bad ? "text-destructive" : "text-accent"
+                }`}
+              >
+                {r.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { listProducts, getPublicCommissionSettings, getSiteSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
+import { Stars } from "@/components/Stars";
 import { useCart } from "@/lib/cart";
 import { taka, getSetting } from "@/lib/format";
 
@@ -160,15 +161,15 @@ function Index() {
               <CardViewToggle value={cardView} onChange={chooseCardView} />
             </div>
             <div className={cardGrid}>
-              {featured.map((p) => (
-                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} big={cardView === "1"} />
+              {featured.map((p, i) => (
+                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} big={cardView === "1"} priority={i === 0} />
               ))}
             </div>
           </section>
         )}
 
         {site["show_products"] === "1" && (
-        <section id="products" className="reveal space-y-4">
+        <section id="products" className="reveal cv-auto space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="type-h2 text-foreground sm:text-4xl">
               {site["products_title"] || "সব পণ্য"} <span className="text-brand">/</span>
@@ -268,7 +269,7 @@ function Index() {
         </section>
         )}
         {site["show_benefits"] === "1" && (
-          <section className="reveal">
+          <section className="reveal cv-auto">
             <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">কেন আমাদের থেকে কিনবেন <span className="text-brand">/</span></h2>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
               {[
@@ -287,7 +288,7 @@ function Index() {
         )}
 
         {site["show_how_order"] === "1" && (
-          <section className="reveal">
+          <section className="reveal cv-auto">
             <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">কীভাবে অর্ডার করবেন <span className="text-brand">/</span></h2>
             <div className="grid gap-3 sm:grid-cols-3">
               {[
@@ -305,7 +306,7 @@ function Index() {
         )}
 
         {site["show_faq"] === "1" && (
-          <section className="reveal">
+          <section className="reveal cv-auto">
             <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">সাধারণ প্রশ্ন <span className="text-brand">/</span></h2>
             <div className="space-y-2">
               {[
@@ -326,16 +327,6 @@ function Index() {
       </main>
       {site["show_footer"] === "1" && <Footer />}
     </div>
-  );
-}
-
-export function Stars({ rating }: { rating: number }) {
-  const full = Math.round(rating);
-  return (
-    <span className="text-xs text-accent" aria-label={`রেটিং ${rating}`}>
-      {"★".repeat(full)}
-      <span className="text-muted-foreground">{"★".repeat(5 - full)}</span>
-    </span>
   );
 }
 
@@ -389,6 +380,7 @@ function ProductCard({
   onBuy,
   showCta,
   big = false,
+  priority = false,
 }: {
   p: Awaited<ReturnType<typeof listProducts>>[number];
   onAdd: (item: { id: string; name: string; price: number; image_url: string }) => void;
@@ -397,6 +389,9 @@ function ProductCard({
   // 1-column view: big image + minimum detail only (name, price, stock);
   // full details live on the product page.
   big?: boolean;
+  // First featured card is the homepage LCP image: load it eagerly at high
+  // priority; every other card image stays lazy.
+  priority?: boolean;
 }) {
   return (
     <div className="panel-card card-lift group flex h-full flex-col overflow-hidden hover:border-brand/60">
@@ -404,7 +399,8 @@ function ProductCard({
         <img
           src={p.image_url || "/images/placeholder.svg"}
           alt={p.name}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           decoding="async"
           width={1024}
           height={1024}

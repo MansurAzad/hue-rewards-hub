@@ -15,7 +15,16 @@ function publicClient() {
         const h = new Headers(init?.headers);
         if (key.startsWith("sb_") && h.get("Authorization") === `Bearer ${key}`) h.delete("Authorization");
         h.set("apikey", key);
-        return fetch(input, { ...init, headers: h });
+        return fetch(input, {
+          ...init,
+          headers: h,
+          // 15s default timeout; an explicit caller signal still wins via any().
+          signal: init?.signal
+            ? typeof AbortSignal.any === "function"
+              ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
+              : init.signal
+            : AbortSignal.timeout(15_000),
+        });
       },
     },
   });

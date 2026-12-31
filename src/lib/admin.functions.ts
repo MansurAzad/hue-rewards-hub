@@ -384,12 +384,22 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
         );
     }
 
-    await supabaseAdmin.from("order_status_history").insert({
+    // History/notification are side records: the status change itself has
+    // already committed, so a failure here must not fail the request (the
+    // admin would retry and hit the transition guard) — but it must not be
+    // silent either. Log with order context (no secrets, no customer data).
+    const { error: histErr } = await supabaseAdmin.from("order_status_history").insert({
       order_id: order.id,
       status: data.status,
       note: data.note,
       changed_by: context.userId,
     });
+    if (histErr)
+      console.error("[updateOrderStatus] order_status_history insert failed", {
+        orderId: order.id,
+        status: data.status,
+        error: histErr.message,
+      });
 
     const STATUS_BN: Record<string, string> = {
       pending: "পেন্ডিং",
@@ -398,12 +408,18 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       delivered: "ডেলিভারি সম্পন্ন",
       cancelled: "বাতিল হয়েছে",
     };
-    await supabaseAdmin.from("notifications").insert({
+    const { error: notifErr } = await supabaseAdmin.from("notifications").insert({
       user_id: order.user_id,
       title: `অর্ডার ${STATUS_BN[data.status] ?? data.status}`,
       body: data.note || `আপনার ৳${Number(order.total)} টাকার অর্ডারের স্ট্যাটাস: ${STATUS_BN[data.status]}`,
       link: `/orders/${order.id}`,
     });
+    if (notifErr)
+      console.error("[updateOrderStatus] notifications insert failed", {
+        orderId: order.id,
+        status: data.status,
+        error: notifErr.message,
+      });
 
     if (data.status === "delivered") {
       const { error: rpcErr } = await supabaseAdmin.rpc("distribute_commissions", { _order_id: data.orderId });
@@ -441,6 +457,11 @@ export const saveProduct = createServerFn({ method: "POST" })
       is_active: boolean;
       is_featured: boolean;
       commission_enabled?: boolean;
+      // Optimistic-lock token: the version the admin form loaded. Optional
+      // for back-compat with older clients; when present the update only
+      // lands if nobody (another admin, an order's stock decrement) has
+      // touched the product since.
+      version?: number;
     }) => {
       const name = data.name.trim();
       const description = (data.description ?? "").trim();
@@ -470,6 +491,11 @@ export const saveProduct = createServerFn({ method: "POST" })
       }
       const stock = Math.floor(Number(data.stock));
       if (!Number.isFinite(stock) || stock < 0 || stock > 1000000) throw new Error("সঠিক স্টক সংখ্যা দিন");
+      if (
+        data.version !== undefined &&
+        (!Number.isInteger(data.version) || data.version < 0)
+      )
+        throw new Error("পণ্যের তথ্য পুরনো হয়ে গেছে — পেজটি reload করে আবার চেষ্টা করুন");
       return { ...data, name, description, category, image_url: image_urls[0] ?? image_url, image_urls, price, stock };
     },
   )
@@ -524,10 +550,19 @@ export const saveProduct = createServerFn({ method: "POST" })
       commission_enabled: data.commission_enabled ?? false,
       updated_at: new Date().toISOString(),
     };
-    const { error } = data.id
-      ? await supabaseAdmin.from("products").update(row).eq("id", data.id)
-      : await supabaseAdmin.from("products").insert(row);
+    if (!data.id) {
+      const { error } = await supabaseAdmin.from("products").insert(row);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    let query = supabaseAdmin.from("products").update(row).eq("id", data.id);
+    if (data.version !== undefined) query = query.eq("version", data.version);
+    const { data: updated, error } = await query.select("id");
     if (error) throw new Error(error.message);
+    if (!updated || updated.length === 0)
+      throw new Error(
+        "পণ্যটি এরই মধ্যে বদলে গেছে (অন্য কেউ edit করেছেন, অথবা অর্ডারে স্টক বদলেছে) — পেজটি reload করে নতুন তথ্য দেখে আবার সেভ করুন",
+      );
     return { ok: true };
   });
 
@@ -697,16 +732,24 @@ export const deleteProductGroup = createServerFn({ method: "POST" })
 
 export const adjustStock = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { id: string; stock: number }) => {
+  .inputValidator((data: { id: string; stock: number; version?: number }) => {
     const stock = Math.max(0, Math.floor(Number(data.stock)));
     if (!Number.isFinite(stock)) throw new Error("সঠিক স্টক সংখ্যা দিন");
-    return { id: data.id, stock };
+    if (data.version !== undefined && (!Number.isInteger(data.version) || data.version < 0))
+      throw new Error("পণ্যের তথ্য পুরনো হয়ে গেছে — পেজটি reload করে আবার চেষ্টা করুন");
+    return { id: data.id, stock, version: data.version };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
-    const { error } = await supabaseAdmin.from("products").update({ stock: data.stock }).eq("id", data.id);
+    let query = supabaseAdmin.from("products").update({ stock: data.stock }).eq("id", data.id);
+    if (data.version !== undefined) query = query.eq("version", data.version);
+    const { data: updated, error } = await query.select("id");
     if (error) throw new Error(error.message);
+    if (!updated || updated.length === 0)
+      throw new Error(
+        "স্টক এরই মধ্যে বদলে গেছে (অন্য কেউ edit করেছেন, অথবা অর্ডারে স্টক বদলেছে) — পেজটি reload করে নতুন স্টক দেখে আবার চেষ্টা করুন",
+      );
     return { ok: true };
   });
 
@@ -1030,25 +1073,155 @@ export const getBackupData = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await assertAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
+    // Every public table in the live database (verified 2027-01-01). The
+    // wishlist table is `wishlists` — the earlier `wishlist_items` name
+    // made the whole backup fail before any file was produced.
     const tables = [
       "profiles", "user_roles", "products", "product_groups", "orders",
       "order_items", "order_status_history", "wallet_transactions",
       "withdrawals", "coupons", "commission_settings", "site_settings",
-      "product_reviews", "addresses", "notifications", "wishlist_items",
+      "product_reviews", "addresses", "notifications", "wishlists",
     ] as const;
     const out: Record<string, unknown[]> = {};
+    const rowCounts: Record<string, number> = {};
     for (const table of tables) {
       const rows: unknown[] = [];
+      // Stable order by primary key so paging can never skip or repeat a
+      // row when a table grows past one page.
+      const pk = table === "commission_settings" || table === "site_settings" ? "key" : "id";
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabaseAdmin
           .from(table as never)
           .select("*")
+          .order(pk as never, { ascending: true })
           .range(from, from + 999);
-        if (error) throw new Error(`${table}: ${error.message}`);
+        if (error)
+          throw new Error(
+            `ব্যাকআপ তৈরি করা যায়নি (${table} টেবিল পড়তে সমস্যা হয়েছে)। আবার চেষ্টা করুন; বারবার হলে জানান।`,
+          );
         rows.push(...((data ?? []) as unknown[]));
         if (!data || data.length < 1000) break;
       }
       out[table] = rows;
+      rowCounts[table] = rows.length;
     }
-    return JSON.stringify({ generated_at: new Date().toISOString(), tables: out });
+    return JSON.stringify({
+      generated_at: new Date().toISOString(),
+      row_counts: rowCounts,
+      tables: out,
+    });
+  });
+
+// Reconcile / health report (reels audit 2027-01-01): read-only counts an
+// admin can eyeball in Settings to spot money drift early. Nothing here
+// repairs anything — fixes stay deliberate (order retry buttons, wallet
+// adjustment), so a surprising number is investigated, not auto-hidden.
+export const getReconcileReport = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+
+    async function pageAll<T>(
+      table: "profiles" | "wallet_transactions",
+      columns: string,
+    ): Promise<T[]> {
+      const rows: T[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabaseAdmin
+          .from(table)
+          .select(columns)
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        rows.push(...((data ?? []) as T[]));
+        if (!data || data.length < 1000) break;
+      }
+      return rows;
+    }
+
+    const [profiles, txs] = await Promise.all([
+      pageAll<{ id: string; wallet_balance: number }>("profiles", "id, wallet_balance"),
+      pageAll<{ user_id: string; amount: number }>("wallet_transactions", "user_id, amount"),
+    ]);
+    // Ledger amounts are signed (withdrawal/reversal rows are negative), so
+    // each wallet balance must equal the sum of that user's ledger rows.
+    const ledgerSum = new Map<string, number>();
+    for (const tx of txs)
+      ledgerSum.set(tx.user_id, (ledgerSum.get(tx.user_id) ?? 0) + Number(tx.amount));
+    let walletMismatches = 0;
+    for (const p of profiles) {
+      const expected = ledgerSum.get(p.id) ?? 0;
+      if (Math.abs(Number(p.wallet_balance) - expected) > 0.005) walletMismatches += 1;
+    }
+
+    async function countWhere(
+      build: (
+        q: ReturnType<typeof supabaseAdmin.from>,
+      ) => PromiseLike<{ count: number | null; error: { message: string } | null }>,
+      table: "orders" | "products",
+    ): Promise<number> {
+      const { count, error } = await build(
+        supabaseAdmin.from(table).select("id", { count: "exact", head: true }) as never,
+      );
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    }
+
+    async function pendingOldest(table: "orders" | "withdrawals") {
+      const { count, error } = await supabaseAdmin
+        .from(table)
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      if (error) throw new Error(error.message);
+      let oldestAt: string | null = null;
+      if ((count ?? 0) > 0) {
+        const { data, error: oErr } = await supabaseAdmin
+          .from(table)
+          .select("created_at")
+          .eq("status", "pending")
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (oErr) throw new Error(oErr.message);
+        oldestAt = data?.created_at ?? null;
+      }
+      return {
+        count: count ?? 0,
+        oldestAt,
+        oldestAgeDays: oldestAt
+          ? Math.max(0, Math.floor((Date.now() - new Date(oldestAt).getTime()) / 86_400_000))
+          : null,
+      };
+    }
+
+    const [deliveredUnpaid, cancelledUnrestored, negativeStock, pendingWithdrawals, pendingOrders] =
+      await Promise.all([
+        countWhere(
+          (q) => q.eq("status", "delivered").eq("commissions_paid", false),
+          "orders",
+        ),
+        // Cancelled but stock not restored, commission not reversed, or a
+        // used coupon not released — the cancelled order's retry button
+        // (reconcile_cancelled_order) repairs each exactly once.
+        countWhere(
+          (q) =>
+            q
+              .eq("status", "cancelled")
+              .or("stock_restored.eq.false,commissions_paid.eq.true,and(coupon_code.neq.,coupon_released.eq.false)"),
+          "orders",
+        ),
+        countWhere((q) => q.lt("stock", 0), "products"),
+        pendingOldest("withdrawals"),
+        pendingOldest("orders"),
+      ]);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      walletMismatches,
+      deliveredUnpaidCommission: deliveredUnpaid,
+      cancelledUnrestored,
+      negativeStock,
+      pendingWithdrawals,
+      pendingOrders,
+    };
   });

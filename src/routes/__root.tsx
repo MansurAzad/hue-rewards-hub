@@ -126,7 +126,10 @@ function RootShell({ children }: { children: ReactNode }) {
 // then the shop appears. ~3s, tap to skip, once per session, and only in
 // standalone (installed app) mode or the very first visit of a session.
 function SplashScreen() {
-  const [gone, setGone] = useState(false);
+  // Default gone: server-rendered HTML (and no-JS visitors) never see a
+  // splash covering the shop. The effect below decides whether this
+  // session gets the animation, then renders it.
+  const [gone, setGone] = useState(true);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
@@ -140,10 +143,8 @@ function SplashScreen() {
     } catch {
       show = false;
     }
-    if (!show) {
-      setGone(true);
-      return;
-    }
+    if (!show) return;
+    setGone(false);
     const fade = setTimeout(() => setFading(true), 2850);
     const done = setTimeout(() => setGone(true), 3350);
     return () => {
@@ -154,11 +155,15 @@ function SplashScreen() {
 
   if (gone) return null;
   return (
+    <>
+    <noscript>
+      <style>{`.cartiva-splash{display:none!important}`}</style>
+    </noscript>
     <button
       type="button"
       aria-label="Splash বন্ধ করুন"
       onClick={() => setGone(true)}
-      className={`fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-gradient-to-b from-[#052e16] via-[#14532d] to-[#052e16] transition-opacity duration-500 ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
+      className={`cartiva-splash fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-gradient-to-b from-[#052e16] via-[#14532d] to-[#052e16] transition-opacity duration-500 ${fading ? "pointer-events-none opacity-0" : "opacity-100"}`}
     >
       <svg viewBox="0 0 320 240" className="w-64 max-w-[78vw] overflow-visible" aria-hidden="true">
         <g className="splash-branch">
@@ -196,6 +201,7 @@ function SplashScreen() {
       />
       <span className="splash-name mt-2 text-sm text-emerald-100/90">ক্যাশ অন ডেলিভারি · সারা বাংলাদেশে</span>
     </button>
+    </>
   );
 }
 

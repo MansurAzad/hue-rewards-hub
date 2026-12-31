@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getNotifications } from "@/lib/account.functions";
 import { listProducts } from "@/lib/shop.functions";
 import { taka } from "@/lib/format";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/lib/theme";
 
@@ -78,18 +78,44 @@ export function Header() {
     staleTime: Infinity,
   });
 
-  // Drawer: lock page scroll and close on Escape while it is open.
+  // Drawer: lock page scroll, close on Escape, and manage focus like a
+  // modal — remember what was focused, move focus to the close button,
+  // trap Tab inside the drawer, and restore focus on close.
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!menuOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        return;
+      }
+      if (e.key !== "Tab" || !drawerRef.current) return;
+      const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !drawerRef.current.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !drawerRef.current.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      previouslyFocused?.focus();
     };
   }, [menuOpen]);
 
@@ -194,7 +220,7 @@ export function Header() {
       </div>
       {menuOpen &&
         createPortal(
-        <div className="fixed inset-0 z-[90] lg:hidden" role="dialog" aria-modal="true" aria-label="মেনু">
+        <div ref={drawerRef} className="fixed inset-0 z-[90] lg:hidden" role="dialog" aria-modal="true" aria-label="মেনু">
           <button
             aria-label="মেনু বন্ধ করুন"
             onClick={() => setMenuOpen(false)}
@@ -204,6 +230,7 @@ export function Header() {
             <div className="sticky top-0 flex items-center justify-between border-b border-line bg-panel px-4 py-3">
 <Wordmark className="text-xl" />
               <button
+                ref={closeBtnRef}
                 onClick={() => setMenuOpen(false)}
                 aria-label="বন্ধ করুন"
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-lg text-foreground"

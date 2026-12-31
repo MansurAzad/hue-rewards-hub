@@ -396,6 +396,7 @@ export type Database = {
           price: number
           stock: number
           updated_at: string
+          version: number
         }
         ComputedFields: never
         Insert: {
@@ -414,6 +415,7 @@ export type Database = {
           price: number
           stock?: number
           updated_at?: string
+          version?: number
         }
         Update: {
           category?: string
@@ -431,6 +433,7 @@ export type Database = {
           price?: number
           stock?: number
           updated_at?: string
+          version?: number
         }
         Relationships: [
           {
