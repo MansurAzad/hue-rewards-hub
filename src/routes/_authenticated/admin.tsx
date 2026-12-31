@@ -942,7 +942,7 @@ function Products({ data }: { data: AdminData }) {
               <div className="space-y-2">
                 {form.image_urls.map((src, i) => (
                   <div key={`${src}-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-line/60 p-2">
-                    <img src={src} alt={`ছবি ${i + 1}`} className="h-14 w-14 shrink-0 rounded-md bg-white object-contain sm:h-16 sm:w-16" />
+                    <img src={src} alt={`ছবি ${i + 1}`} className="h-14 w-14 shrink-0 rounded-lg bg-white object-contain sm:h-16 sm:w-16" />
                     <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                       {i === 0 ? "প্রধান ছবি" : `ছবি ${i + 1}`}
                     </span>
