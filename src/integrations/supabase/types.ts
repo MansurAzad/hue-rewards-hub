@@ -382,6 +382,7 @@ export type Database = {
       products: {
         Row: {
           category: string
+          commission_enabled: boolean
           compare_at_price: number | null
           created_at: string
           description: string
@@ -399,6 +400,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          commission_enabled?: boolean
           group_id?: string | null
           compare_at_price?: number | null
           created_at?: string
@@ -415,6 +417,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          commission_enabled?: boolean
           compare_at_price?: number | null
           created_at?: string
           description?: string

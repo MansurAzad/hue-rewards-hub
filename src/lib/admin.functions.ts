@@ -440,6 +440,7 @@ export const saveProduct = createServerFn({ method: "POST" })
       stock: number;
       is_active: boolean;
       is_featured: boolean;
+      commission_enabled?: boolean;
     }) => {
       const name = data.name.trim();
       const description = (data.description ?? "").trim();
@@ -520,6 +521,7 @@ export const saveProduct = createServerFn({ method: "POST" })
       stock: Math.max(0, Math.floor(Number(data.stock) || 0)),
       is_active: data.is_active,
       is_featured: data.is_featured,
+      commission_enabled: data.commission_enabled ?? false,
       updated_at: new Date().toISOString(),
     };
     const { error } = data.id
@@ -601,6 +603,7 @@ export const duplicateProduct = createServerFn({ method: "POST" })
       image_url: src.image_url,
       image_urls: src.image_urls ?? [],
       stock: src.stock,
+      commission_enabled: src.commission_enabled ?? false,
       is_active: false,
       is_featured: false,
     });
