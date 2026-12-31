@@ -30,7 +30,7 @@ function NotificationsPage() {
     <div className="min-h-screen bg-ink">
       <Header />
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-8 sm:px-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-display text-2xl uppercase text-foreground sm:text-3xl">
             নোটিফিকেশন <span className="text-brand">/</span>
           </h1>
@@ -54,15 +54,15 @@ function NotificationsPage() {
         ) : (data ?? []).length === 0 ? (
           <div className="panel-card p-6 sm:p-10 text-center text-muted-foreground">কোনো নোটিফিকেশন নেই।</div>
         ) : (
-          <div className="panel-card divide-y divide-line">
+          <div className="space-y-2.5">
             {(data ?? []).map((n) => (
-              <div key={n.id} className={`p-4 ${n.read_at ? "" : "bg-brand/5"}`}>
-                <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+              <div key={n.id} className={`panel-card min-w-0 p-4 ${n.read_at ? "" : "bg-brand/5"}`}>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="break-words font-display text-foreground">{n.title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
                   </div>
-                  <span className="whitespace-nowrap text-xs text-muted-foreground">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     {dateTimeBn(n.created_at)}
                   </span>
                 </div>

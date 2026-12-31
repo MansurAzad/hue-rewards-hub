@@ -174,7 +174,10 @@
 
   img,
   video,
-  svg {
+  svg,
+  input,
+  select,
+  textarea {
     max-width: 100%;
   }
   img,

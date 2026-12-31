@@ -303,7 +303,7 @@ function Checkout() {
 
               {site?.["coupons_enabled"] !== "0" && (
               <div className="mt-4 space-y-2">
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
@@ -314,7 +314,7 @@ function Checkout() {
                   <button
                     type="button"
                     onClick={applyCoupon}
-                    className="min-h-11 shrink-0 border border-line px-4 py-2 text-sm text-foreground hover:border-brand"
+                    className="min-h-11 w-full shrink-0 border border-line px-4 py-2 text-sm text-foreground hover:border-brand sm:w-auto"
                   >
                     প্রয়োগ
                   </button>

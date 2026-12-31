@@ -59,7 +59,7 @@ function WishlistPage() {
               } | null;
               if (!p) return null;
               return (
-                <div key={row.id} className="panel-card">
+                <div key={row.id} className="panel-card flex h-full min-w-0 flex-col overflow-hidden">
                   <Link to="/product/$id" params={{ id: p.id }}>
                     <img
                       src={p.image_url || "/images/placeholder.svg"}
@@ -71,13 +71,13 @@ function WishlistPage() {
                       className="aspect-square w-full object-cover"
                     />
                   </Link>
-                  <div className="p-4">
+                  <div className="flex flex-1 flex-col p-3.5 sm:p-4">
                     <Link to="/product/$id" params={{ id: p.id }} className="font-display text-foreground">
                       {p.name}
                     </Link>
                     <p className="text-xs text-muted-foreground">{p.category}</p>
                     <p className="mt-1 font-display text-xl text-brand">{taka(p.price)}</p>
-                    <div className="mt-3 flex gap-2">
+                    <div className="mt-auto flex flex-col gap-2 pt-3 sm:flex-row">
                       <button
                         disabled={p.stock === 0}
                         onClick={() =>
