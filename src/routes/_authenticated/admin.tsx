@@ -89,7 +89,7 @@ const RULE_FIELDS: { key: string; label: string; hint?: string }[] = [
   { key: "level7_fixed", label: "লেভেল ৭ (৳)" },
   { key: "level8_fixed", label: "লেভেল ৮ (৳)" },
   { key: "max_levels", label: "সর্বোচ্চ লেভেল (১–৮)" },
-  { key: "commission_every_order", label: "প্রতি অর্ডারে কমিশন (১ = হ্যাঁ, ০ = শুধু প্রথম অর্ডারে)" },
+  { key: "commission_every_order", label: "প্রতি package অর্ডারে কমিশন (১ = হ্যাঁ, ০ = শুধু প্রথম package অর্ডারে)" },
   { key: "withdrawal_min", label: "সর্বনিম্ন উত্তোলন (৳)" },
   { key: "delivery_charge_dhaka", label: "ডেলিভারি চার্জ — ঢাকা (৳)" },
   { key: "delivery_charge_outside", label: "ডেলিভারি চার্জ — ঢাকার বাইরে (৳)" },
@@ -673,6 +673,7 @@ const emptyProduct = {
   stock: "100",
   is_active: true,
   is_featured: false,
+  commission_enabled: false,
 };
 
 function Products({ data }: { data: AdminData }) {
@@ -783,6 +784,7 @@ function Products({ data }: { data: AdminData }) {
           stock: Number(form.stock),
           is_active: form.is_active,
           is_featured: form.is_featured,
+          commission_enabled: form.commission_enabled,
         },
       });
       const wasEdit = !!form.id;
@@ -1009,7 +1011,18 @@ function Products({ data }: { data: AdminData }) {
                 />
                 ফিচার্ড
               </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={form.commission_enabled}
+                  onChange={(e) => setForm({ ...form, commission_enabled: e.target.checked })}
+                />
+                কমিশন হবে (package)
+              </label>
             </div>
+            <p className="text-xs text-muted-foreground">
+              কমিশন শুধু এই চিহ্ন দেওয়া পণ্য (package) থাকা অর্ডারেই হবে। Single পণ্যে বন্ধ রাখুন।
+            </p>
             {err && <p className="text-sm text-destructive">{err}</p>}
             {msg && <p className="text-sm text-accent">{msg}</p>}
             <div className="flex flex-wrap gap-2">
@@ -1089,6 +1102,7 @@ function Products({ data }: { data: AdminData }) {
               <span className="text-foreground">
                 {p.name}
                 {p.is_featured ? " ★" : ""}
+                <span className="block text-xs text-muted-foreground">{p.commission_enabled ? "কমিশন: চালু (package)" : "কমিশন: বন্ধ (single)"}</span>
                 <span className="block text-xs text-muted-foreground">{p.category || "গ্রুপ ছাড়া"}</span>
                 <select
                   className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-2 py-2 text-sm text-foreground"
@@ -1132,6 +1146,7 @@ function Products({ data }: { data: AdminData }) {
                       stock: String(p.stock),
                       is_active: p.is_active,
                       is_featured: p.is_featured,
+                      commission_enabled: p.commission_enabled ?? false,
                     });
                     document
                       .getElementById("product-form")
@@ -2016,6 +2031,9 @@ function Rules() {
                 : " — সতর্কতা: মালিকের নিয়ম মোট ৳৩৪০ (১০০/৮০/৫০/২০/২০/২০/২০/৩০)। ইচ্ছা করে বদলালে সংরক্ষণ করুন।"}
               <span className="mt-1 block">
                 ইনঅ্যাক্টিভ অ্যাকাউন্ট কমিশন পাবে না এবং লেভেলও দখল করবে না — উপরের অ্যাক্টিভরা এক ধাপ এগিয়ে টাকা পাবেন।
+              </span>
+              <span className="mt-1 block">
+                কমিশন শুধুমাত্র package পণ্যে হবে — single পণ্যের অর্ডারে কমিশন ৳০। Package+single মিশ্র অর্ডারে কমিশন একবারই যাবে। কোন পণ্যে কমিশন হবে তা পণ্য এডিটের “কমিশন হবে (package)” চিহ্ন থেকে বদলানো যায়।
               </span>
             </p>
           );

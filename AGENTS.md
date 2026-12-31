@@ -1,7 +1,8 @@
 # CARTIVA MART — agent instructions
 
 This repository is CARTIVA MART, a referral e-commerce shop (cash on
-delivery, 8-level referral commission of ৳340 on every delivered order)
+delivery, 8-level referral commission of ৳340 on delivered orders containing a
+commission-enabled package product; single products pay no commission)
 backed by the Supabase project `cartivamartbd`. The public domain is
 cartivamartbd.com.
 
