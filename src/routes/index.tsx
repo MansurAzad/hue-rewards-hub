@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { listProducts, getPublicCommissionSettings, getSiteSettings } from "@/lib/shop.functions";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
@@ -70,6 +70,28 @@ function Index() {
   const [sort, setSort] = useState<Sort>("new");
   const [maxPrice, setMaxPrice] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
+  // Card view: 2 per row (default) or 1 big card per row; choice is remembered.
+  const [cardView, setCardView] = useState<"1" | "2">("2");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("cartiva-card-view");
+      if (saved === "1" || saved === "2") setCardView(saved);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const chooseCardView = (v: "1" | "2") => {
+    setCardView(v);
+    try {
+      window.localStorage.setItem("cartiva-card-view", v);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const cardGrid =
+    cardView === "1"
+      ? "grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3"
+      : "grid grid-cols-2 items-stretch gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4";
 
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort(),
@@ -131,12 +153,15 @@ function Index() {
 
         {site["show_featured"] === "1" && featured.length > 0 && (
           <section id="faq" className="scroll-mt-24">
-            <h2 className="mb-5 font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">
-              {site["featured_title"] || "ফিচার্ড"} <span className="text-brand">/</span>
-            </h2>
-            <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">
+                {site["featured_title"] || "ফিচার্ড"} <span className="text-brand">/</span>
+              </h2>
+              <CardViewToggle value={cardView} onChange={chooseCardView} />
+            </div>
+            <div className={cardGrid}>
               {featured.map((p) => (
-                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} />
+                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} big={cardView === "1"} />
               ))}
             </div>
           </section>
@@ -151,6 +176,7 @@ function Index() {
             <span className="font-display text-sm uppercase text-muted-foreground">
               {filtered.length} / {products.length} টি পণ্য
             </span>
+            <CardViewToggle value={cardView} onChange={chooseCardView} />
           </div>
 
           <div className="panel-card grid gap-3 p-4 sm:grid-cols-2 md:grid-cols-4">
@@ -233,9 +259,9 @@ function Index() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+            <div className={cardGrid}>
               {filtered.map((p) => (
-                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} />
+                <ProductCard key={p.id} p={p} onAdd={add} onBuy={buyNow} showCta={site["show_cta"] !== "0"} big={cardView === "1"} />
               ))}
             </div>
           )}
@@ -313,16 +339,64 @@ export function Stars({ rating }: { rating: number }) {
   );
 }
 
+function CardViewToggle({
+  value,
+  onChange,
+}: {
+  value: "1" | "2";
+  onChange: (v: "1" | "2") => void;
+}) {
+  const btn = (v: "1" | "2", label: string) => (
+    <button
+      type="button"
+      aria-pressed={value === v}
+      aria-label={label}
+      onClick={() => onChange(v)}
+      className={`flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition ${
+        value === v
+          ? "bg-brand text-primary-foreground"
+          : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        {v === "1" ? (
+          <rect x="2" y="2" width="12" height="12" rx="2" />
+        ) : (
+          <>
+            <rect x="1.5" y="2" width="6" height="12" rx="1.5" />
+            <rect x="8.5" y="2" width="6" height="12" rx="1.5" />
+          </>
+        )}
+      </svg>
+      {label}
+    </button>
+  );
+  return (
+    <div
+      role="group"
+      aria-label="কার্ড দেখার ধরন"
+      className="flex shrink-0 items-center gap-1 rounded-full border border-line bg-panel p-1"
+    >
+      {btn("1", "১টি করে")}
+      {btn("2", "২টি করে")}
+    </div>
+  );
+}
+
 function ProductCard({
   p,
   onAdd,
   onBuy,
   showCta,
+  big = false,
 }: {
   p: Awaited<ReturnType<typeof listProducts>>[number];
   onAdd: (item: { id: string; name: string; price: number; image_url: string }) => void;
   onBuy: (item: { id: string; name: string; price: number; image_url: string }) => void;
   showCta: boolean;
+  // 1-column view: big image + minimum detail only (name, price, stock);
+  // full details live on the product page.
+  big?: boolean;
 }) {
   return (
     <div className="panel-card group flex h-full flex-col overflow-hidden transition hover:border-brand/60">
@@ -334,7 +408,7 @@ function ProductCard({
           decoding="async"
           width={1024}
           height={1024}
-          className="aspect-square w-full bg-white object-contain"
+          className={`w-full bg-white object-contain ${big ? "aspect-[4/3]" : "aspect-square"}`}
         />
         {p.stock === 0 && (
           <span className="absolute left-2 top-2 rounded-full bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground">
@@ -347,15 +421,22 @@ function ProductCard({
           </span>
         )}
       </Link>
-      <div className="flex flex-1 flex-col p-3 sm:p-4">
+      <div className={`flex flex-1 flex-col ${big ? "p-4 sm:p-5" : "p-3 sm:p-4"}`}>
         <Link
           to="/product/$id"
           params={{ id: p.id }}
-          className="line-clamp-2 min-h-[2.75rem] break-words font-display text-[0.9375rem] font-semibold leading-snug text-foreground sm:text-base"
+          className={`line-clamp-2 break-words font-display font-semibold leading-snug text-foreground ${
+            big ? "text-lg sm:text-xl" : "min-h-[2.75rem] text-[0.9375rem] sm:text-base"
+          }`}
         >
           {p.name}
         </Link>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">{p.category}</p>
+        {big && (
+          <p className={`mt-1.5 text-sm font-semibold ${p.stock > 0 ? "text-success" : "text-destructive"}`}>
+            {p.stock > 0 ? `স্টকে আছে: ${p.stock} টি` : "স্টক নেই"}
+          </p>
+        )}
         {p.review_count > 0 && (
           <p className="mt-1">
             <Stars rating={p.rating} />{" "}
@@ -363,13 +444,13 @@ function ProductCard({
           </p>
         )}
         <div className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-2">
-          <span className="font-display text-xl font-bold tabular-nums text-brand sm:text-2xl">{taka(p.price)}</span>
+          <span className={`font-display font-bold tabular-nums text-brand ${big ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl"}`}>{taka(p.price)}</span>
           {p.compare_at_price ? (
             <span className="text-xs tabular-nums text-muted-foreground line-through">{taka(p.compare_at_price)}</span>
           ) : null}
         </div>
         {showCta && (
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className={`mt-3 grid gap-2 ${big ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
             <button
               disabled={p.stock === 0}
               onClick={() => onBuy({ id: p.id, name: p.name, price: Number(p.price), image_url: p.image_url })}
