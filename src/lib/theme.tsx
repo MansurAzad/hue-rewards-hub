@@ -8,7 +8,7 @@ export type Theme = "light" | "dark";
 const STORAGE_KEY = "cartiva-theme";
 
 /** Runs before first paint (injected in __root) so there is no theme flash. */
-export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");if(t!=="light"&&t!=="dark")t="dark";document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.dataset["theme"]=t;}catch(e){document.documentElement.classList.add("dark");}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");if(t!=="light"&&t!=="dark")t="light";document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.dataset["theme"]=t;}catch(e){document.documentElement.dataset["theme"]="light";}})();`;
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
@@ -16,7 +16,7 @@ function applyTheme(theme: Theme) {
 }
 
 const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void }>({
-  theme: "dark",
+  theme: "light",
   toggleTheme: () => {},
 });
 
@@ -25,7 +25,7 @@ export function useTheme() {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
   const [hasOwnChoice, setHasOwnChoice] = useState(false);
   const fetchSettings = useServerFn(getSiteSettings);
 
@@ -56,7 +56,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (hasOwnChoice || !settings) return;
-    const def = settings["default_theme"] === "light" ? "light" : "dark";
+    const def = settings["default_theme"] === "dark" ? "dark" : "light";
     setTheme(def);
     applyTheme(def);
   }, [settings, hasOwnChoice]);

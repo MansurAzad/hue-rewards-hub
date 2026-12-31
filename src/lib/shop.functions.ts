@@ -176,7 +176,7 @@ export const SITE_SETTING_DEFAULTS: Record<string, string> = {
   coupons_enabled: "1",
   registration_enabled: "1",
   withdrawals_enabled: "1",
-  default_theme: "dark",
+  default_theme: "light",
 };
 
 export const getSiteSettings = createServerFn({ method: "GET" }).handler(async () => {

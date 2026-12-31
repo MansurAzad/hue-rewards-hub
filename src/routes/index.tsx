@@ -70,8 +70,8 @@ function Index() {
   const [sort, setSort] = useState<Sort>("new");
   const [maxPrice, setMaxPrice] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
-  // Card view: 2 per row (default) or 1 big card per row; choice is remembered.
-  const [cardView, setCardView] = useState<"1" | "2">("2");
+  // Card view: 1 big card per row (default) or 2 per row; choice is remembered.
+  const [cardView, setCardView] = useState<"1" | "2">("1");
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("cartiva-card-view");

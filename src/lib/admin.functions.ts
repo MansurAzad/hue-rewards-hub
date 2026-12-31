@@ -1005,7 +1005,7 @@ export const saveSiteSettings = createServerFn({ method: "POST" })
       const v = data.settings?.[key];
       if (v === undefined) continue;
       const value = String(v).trim().slice(0, 300);
-      settings[key] = key === "default_theme" ? (value === "light" ? "light" : "dark") : key.endsWith("_title") || key.endsWith("_subtitle") ? value : value === "1" ? "1" : "0";
+      settings[key] = key === "default_theme" ? (value === "dark" ? "dark" : "light") : key.endsWith("_title") || key.endsWith("_subtitle") ? value : value === "1" ? "1" : "0";
     }
     return { settings };
   })
