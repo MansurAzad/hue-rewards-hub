@@ -152,9 +152,9 @@ function Index() {
         )}
 
         {site["show_featured"] === "1" && featured.length > 0 && (
-          <section id="faq" className="scroll-mt-24">
+          <section id="faq" className="reveal scroll-mt-24">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">
+              <h2 className="type-h2 text-foreground sm:text-3xl">
                 {site["featured_title"] || "ফিচার্ড"} <span className="text-brand">/</span>
               </h2>
               <CardViewToggle value={cardView} onChange={chooseCardView} />
@@ -168,9 +168,9 @@ function Index() {
         )}
 
         {site["show_products"] === "1" && (
-        <section id="products" className="space-y-4">
+        <section id="products" className="reveal space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="font-display text-[1.625rem] font-bold leading-snug text-foreground sm:text-4xl">
+            <h2 className="type-h2 text-foreground sm:text-4xl">
               {site["products_title"] || "সব পণ্য"} <span className="text-brand">/</span>
             </h2>
             <span className="font-display text-sm uppercase text-muted-foreground">
@@ -268,8 +268,8 @@ function Index() {
         </section>
         )}
         {site["show_benefits"] === "1" && (
-          <section>
-            <h2 className="mb-5 font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">কেন আমাদের থেকে কিনবেন <span className="text-brand">/</span></h2>
+          <section className="reveal">
+            <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">কেন আমাদের থেকে কিনবেন <span className="text-brand">/</span></h2>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
               {[
                 ["ক্যাশ অন ডেলিভারি", "পণ্য হাতে পেয়ে তারপর টাকা দিন, আগে পেমেন্ট লাগবে না।"],
@@ -277,7 +277,7 @@ function Index() {
                 ["সহজ অর্ডার", "শুধু নাম, মোবাইল নম্বর আর ঠিকানা দিলেই অর্ডার হয়ে যাবে।"],
                 ["রেফারেলে আয়", "বন্ধুদের রেফার করে ওয়ালেটে বোনাস জমাতে পারবেন।"],
               ].map(([t, d]) => (
-                <div key={t} className="panel-card p-4 sm:p-5">
+                <div key={t} className="panel-card card-lift p-4 sm:p-5">
                   <p className="font-display text-base font-bold text-foreground sm:text-lg">{t}</p>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{d}</p>
                 </div>
@@ -287,15 +287,15 @@ function Index() {
         )}
 
         {site["show_how_order"] === "1" && (
-          <section>
-            <h2 className="mb-5 font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">কীভাবে অর্ডার করবেন <span className="text-brand">/</span></h2>
+          <section className="reveal">
+            <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">কীভাবে অর্ডার করবেন <span className="text-brand">/</span></h2>
             <div className="grid gap-3 sm:grid-cols-3">
               {[
                 ["১. পণ্য বেছে নিন", "পছন্দের package-এ “এখনই কিনুন” বা “কার্টে যোগ করুন” চাপুন।"],
                 ["২. তথ্য দিন", "নাম, মোবাইল নম্বর আর ডেলিভারির ঠিকানা লিখুন।"],
                 ["৩. হাতে পেয়ে টাকা দিন", "ডেলিভারি পাওয়ার পর নগদে মূল্য পরিশোধ করুন।"],
               ].map(([t, d]) => (
-                <div key={t} className="panel-card p-4 sm:p-5">
+                <div key={t} className="panel-card card-lift p-4 sm:p-5">
                   <p className="font-display text-base font-bold text-foreground sm:text-lg">{t}</p>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{d}</p>
                 </div>
@@ -305,8 +305,8 @@ function Index() {
         )}
 
         {site["show_faq"] === "1" && (
-          <section>
-            <h2 className="mb-5 font-display text-[1.375rem] font-bold leading-snug text-foreground sm:text-3xl">সাধারণ প্রশ্ন <span className="text-brand">/</span></h2>
+          <section className="reveal">
+            <h2 className="type-h2 mb-5 text-foreground sm:text-3xl">সাধারণ প্রশ্ন <span className="text-brand">/</span></h2>
             <div className="space-y-2">
               {[
                 ["ডেলিভারি পেতে কত দিন লাগবে?", "ঢাকায় সাধারণত ২৪ ঘণ্টা, ঢাকার বাইরে ২–৩ দিন।"],
@@ -314,7 +314,7 @@ function Index() {
                 ["অর্ডার করতে কি অ্যাকাউন্ট লাগবে?", "না, নাম, মোবাইল আর ঠিকানা দিলেই অর্ডার করা যাবে। রেফারেল আয়ের জন্য অ্যাকাউন্ট খুলুন।"],
                 ["ডেলিভারি চার্জ কত?", "checkout-এ ঠিকানা অনুযায়ী ডেলিভারি চার্জ দেখানো হবে।"],
               ].map(([q, a]) => (
-                <details key={q} className="panel-card p-4 sm:p-5">
+                <details key={q} className="panel-card card-lift p-4 sm:p-5">
                   <summary className="flex min-h-11 cursor-pointer items-center font-display font-semibold text-foreground">{q}</summary>
                   <p className="mt-1 text-sm text-muted-foreground">{a}</p>
                 </details>
@@ -399,7 +399,7 @@ function ProductCard({
   big?: boolean;
 }) {
   return (
-    <div className="panel-card group flex h-full flex-col overflow-hidden transition hover:border-brand/60">
+    <div className="panel-card card-lift group flex h-full flex-col overflow-hidden hover:border-brand/60">
       <Link to="/product/$id" params={{ id: p.id }} className="relative block shrink-0">
         <img
           src={p.image_url || "/images/placeholder.svg"}
