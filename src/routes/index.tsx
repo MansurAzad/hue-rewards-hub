@@ -229,7 +229,7 @@ function Index() {
                   {c}
                 </button>
               ))}
-              <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+              <label className="ml-auto flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} />
                 শুধু স্টকে আছে
               </label>

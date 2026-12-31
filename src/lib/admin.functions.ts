@@ -1020,3 +1020,35 @@ export const saveSiteSettings = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+// Full data backup download (nine-risk audit 2027-01-01): the free
+// Supabase plan has no automatic backup, so the admin can download every
+// business table as one JSON file and keep it somewhere safe (Drive/PC).
+// Admin-only, service-role read, paged so nothing is truncated.
+export const getBackupData = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const tables = [
+      "profiles", "user_roles", "products", "product_groups", "orders",
+      "order_items", "order_status_history", "wallet_transactions",
+      "withdrawals", "coupons", "commission_settings", "site_settings",
+      "product_reviews", "addresses", "notifications", "wishlist_items",
+    ] as const;
+    const out: Record<string, unknown[]> = {};
+    for (const table of tables) {
+      const rows: unknown[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabaseAdmin
+          .from(table as never)
+          .select("*")
+          .range(from, from + 999);
+        if (error) throw new Error(`${table}: ${error.message}`);
+        rows.push(...((data ?? []) as unknown[]));
+        if (!data || data.length < 1000) break;
+      }
+      out[table] = rows;
+    }
+    return JSON.stringify({ generated_at: new Date().toISOString(), tables: out });
+  });

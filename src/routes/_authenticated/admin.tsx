@@ -37,6 +37,7 @@ import {
   createUserByAdmin,
   sendNotification,
   saveSiteSettings,
+  getBackupData,
 } from "@/lib/admin.functions";
 import { getSiteSettings } from "@/lib/shop.functions";
 import {
@@ -2217,6 +2218,8 @@ function SiteSettings() {
   const qc = useQueryClient();
   const fetchSite = useServerFn(getSiteSettings);
   const save = useServerFn(saveSiteSettings);
+  const fetchBackup = useServerFn(getBackupData);
+  const [backupBusy, setBackupBusy] = useState(false);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["site-settings"],
     queryFn: () => fetchSite(),
@@ -2303,6 +2306,36 @@ function SiteSettings() {
           {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
         </button>
       </form>
+      <div className="mt-6 rounded-2xl border border-line/60 bg-ink p-4">
+        <p className="text-sm font-bold text-foreground">ডেটা ব্যাকআপ</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          সব পণ্য, অর্ডার, ইউজার, ওয়ালেট ও সেটিংস এক ফাইলে ডাউনলোড হবে। সপ্তাহে একবার ডাউনলোড করে নিজের Drive বা কম্পিউটারে রেখে দিন।
+        </p>
+        <button
+          type="button"
+          disabled={backupBusy}
+          className="mt-3 min-h-11 w-full border border-line px-5 py-2 text-sm font-bold text-foreground disabled:opacity-40 sm:w-auto"
+          onClick={async () => {
+            if (backupBusy) return;
+            setBackupBusy(true); setErr(""); setMsg("");
+            try {
+              const backup = await fetchBackup();
+              const blob = new Blob([backup], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `cartiva-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              setMsg("ব্যাকআপ ডাউনলোড হয়েছে। ফাইলটি নিরাপদ জায়গায় রাখুন।");
+            } catch (e2) {
+              setErr(e2 instanceof Error ? e2.message : "ব্যাকআপ ডাউনলোড করা যায়নি");
+            } finally { setBackupBusy(false); }
+          }}
+        >
+          {backupBusy ? "ব্যাকআপ তৈরি হচ্ছে..." : "ব্যাকআপ ডাউনলোড করুন"}
+        </button>
+      </div>
     </Section>
   );
 }
