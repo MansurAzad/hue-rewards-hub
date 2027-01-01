@@ -184,18 +184,18 @@ export const checkReferralCode = createServerFn({ method: "POST" })
   .inputValidator((data: { code: string }) => data)
   .handler(async ({ data }) => {
     const code = data.code.trim().toUpperCase();
-    if (!code) return { known: true, valid: false };
+    if (!code) return { known: true, valid: false, referrerName: "" };
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: row, error } = await supabaseAdmin
         .from("profiles")
-        .select("referral_code")
+        .select("referral_code, full_name")
         .eq("referral_code", code)
         .maybeSingle();
-      if (error) return { known: false, valid: false };
-      return { known: true, valid: !!row };
+      if (error) return { known: false, valid: false, referrerName: "" };
+      return { known: true, valid: !!row, referrerName: row ? String(row.full_name ?? "").trim().split(/\s+/)[0] ?? "" : "" };
     } catch {
-      return { known: false, valid: false };
+      return { known: false, valid: false, referrerName: "" };
     }
   });
 

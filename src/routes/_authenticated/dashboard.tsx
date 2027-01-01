@@ -126,7 +126,7 @@ function Dashboard() {
             </div>
 
             <section className="panel-card p-4 sm:p-6">
-              <p className="font-display uppercase text-muted-foreground">আমার রেফারেল লিংক</p>
+              <p className="font-display uppercase text-muted-foreground">আমার User ID / রেফারেল ID: <span className="text-lg font-bold tracking-widest text-brand">{data.profile?.referral_code}</span></p>
               <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <code className="min-w-0 flex-1 break-all border border-line bg-ink px-3 py-2.5 text-sm text-foreground">
                   {referralLink}
@@ -155,7 +155,7 @@ function Dashboard() {
                 </a>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                রেফারেল কোড: <span className="text-brand">{data.profile?.referral_code}</span>
+                এই User ID বা লিংক শেয়ার করলে অন্যরা আপনার টিমে যুক্ত হবে।
               </p>
             </section>
 
