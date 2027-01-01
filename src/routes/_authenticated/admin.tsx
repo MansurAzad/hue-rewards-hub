@@ -2015,7 +2015,7 @@ function Users({ data }: { data: AdminData }) {
   const [createOk, setCreateOk] = useState("");
 
   const filtered = data.users.filter((u) =>
-    `${u.full_name} ${u.phone} ${u.email} ${u.referral_code}`.toLowerCase().includes(q.trim().toLowerCase()),
+    `${u.full_name} ${u.phone} ${u.email} ${u.referral_code} ${u.username ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
   const view = filtered.slice(page * perPage, page * perPage + perPage);
@@ -2219,7 +2219,7 @@ function Users({ data }: { data: AdminData }) {
             {u.full_name || "নামহীন"}
             {u.is_admin ? <span className="ml-1 text-xs text-accent">ADMIN</span> : u.is_staff ? <span className="ml-1 text-xs text-brand">STAFF</span> : null}
             <span className="block text-xs text-muted-foreground">
-              {u.phone} · {u.referral_code}
+              {u.phone} · @{u.username} · {u.referral_code}
             </span>
           </span>,
           taka(u.wallet_balance),

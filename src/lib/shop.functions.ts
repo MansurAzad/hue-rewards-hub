@@ -238,6 +238,33 @@ export const getSiteSettings = createServerFn({ method: "GET" }).handler(async (
   }),
 );
 
+// Username: unique login name (owner decision 2027-01-01).
+export const checkUsername = createServerFn({ method: "POST" })
+  .inputValidator((data: { username: string }) => data)
+  .handler(async ({ data }) => {
+    const username = (data.username ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return { known: true, valid: false, taken: false };
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: row, error } = await supabaseAdmin.from("profiles").select("id").ilike("username", username).maybeSingle();
+      if (error) return { known: false, valid: true, taken: false };
+      return { known: true, valid: true, taken: !!row };
+    } catch { return { known: false, valid: true, taken: false }; }
+  });
+
+// Login with username instead of email: resolve to the account email.
+export const resolveLoginEmail = createServerFn({ method: "POST" })
+  .inputValidator((data: { login: string }) => data)
+  .handler(async ({ data }) => {
+    const login = (data.login ?? "").trim().toLowerCase();
+    if (login.includes("@")) return { email: login };
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: row } = await supabaseAdmin.from("profiles").select("email").ilike("username", login).maybeSingle();
+      return { email: row?.email ?? "" };
+    } catch { return { email: "" }; }
+  });
+
 // --- Easy signup captcha (no email verification) ---------------------------
 // Owner decision 2027-01-01: buying users must not wait for an email
 // verification link. Instead the signup form shows a tiny sum (for example
@@ -272,6 +299,7 @@ export const getCaptchaChallenge = createServerFn({ method: "GET" }).handler(asy
 export const signUpWithCaptcha = createServerFn({ method: "POST" })
   .inputValidator(
     (data: {
+      username: string;
       fullName: string;
       email: string;
       password: string;
@@ -282,6 +310,9 @@ export const signUpWithCaptcha = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(async ({ data }) => {
+    const username = (data.username ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username))
+      throw new Error("Username শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও _ দিয়ে ৩–২০ অক্ষরের হবে");
     const fullName = (data.fullName ?? "").trim().slice(0, 100);
     if (fullName.length < 2) throw new Error("পুরো নাম লিখুন");
     const email = (data.email ?? "").trim().toLowerCase();
@@ -363,6 +394,10 @@ export const signUpWithCaptcha = createServerFn({ method: "POST" })
     // One mobile number = one account (owner decision 2027-01-01), so the
     // same person cannot open many accounts and pay commission to
     // themselves. The DB unique index is the backstop; this gives Bangla.
+    const { data: usernameTaken } = await supabaseAdmin
+      .from("profiles").select("id").ilike("username", username).maybeSingle();
+    if (usernameTaken)
+      throw new Error("এই Username আগেই নেওয়া হয়েছে। অন্য একটি Username দিন।");
     const { data: phoneTaken } = await supabaseAdmin
       .from("profiles").select("id").eq("phone", phone).maybeSingle();
     if (phoneTaken)
@@ -374,6 +409,7 @@ export const signUpWithCaptcha = createServerFn({ method: "POST" })
       password,
       email_confirm: true,
       user_metadata: {
+        username,
         full_name: fullName,
         phone,
         ...(referralCode ? { referral_code: referralCode } : {}),

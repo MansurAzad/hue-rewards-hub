@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { useSession } from "@/lib/use-session";
 import { banglaError } from "@/lib/errors";
-import { checkReferralCode, getCaptchaChallenge, getSiteSettings, signUpWithCaptcha } from "@/lib/shop.functions";
+import { checkReferralCode, checkUsername, getCaptchaChallenge, getSiteSettings, resolveLoginEmail, signUpWithCaptcha } from "@/lib/shop.functions";
 import { useQuery } from "@tanstack/react-query";
 
 type Search = { ref?: string; redirect?: string; mode?: string };
@@ -40,6 +40,10 @@ function AuthPage() {
   const fetchCaptcha = useServerFn(getCaptchaChallenge);
   const doSignUp = useServerFn(signUpWithCaptcha);
   const checkRef = useServerFn(checkReferralCode);
+  const checkUser = useServerFn(checkUsername);
+  const resolveLogin = useServerFn(resolveLoginEmail);
+  const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState("");
   const [refStatus, setRefStatus] = useState("");
   const [newUserId, setNewUserId] = useState("");
   const [idCopied, setIdCopied] = useState(false);
@@ -76,6 +80,20 @@ function AuthPage() {
     if (mode === "signup" && !captcha) void loadCaptcha();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
+
+  useEffect(() => {
+    const u = username.trim().toLowerCase();
+    if (mode !== "signup" || !u) { setUsernameStatus(""); return; }
+    if (!/^[a-z0-9_]{3,20}$/.test(u)) { setUsernameStatus("✗ শুধু ছোট হাতের অক্ষর, সংখ্যা ও _ , ৩–২০ অক্ষর।"); return; }
+    const t = setTimeout(() => {
+      void checkUser({ data: { username: u } }).then((r) => {
+        if (!r.known) setUsernameStatus("");
+        else setUsernameStatus(r.taken ? "✗ এই Username আগেই নেওয়া হয়েছে।" : "✓ এই Username পাওয়া যাচ্ছে।");
+      }).catch(() => setUsernameStatus(""));
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username, mode]);
 
   // Live referral ID check: tell the customer whose team they join,
   // or warn in Bangla before they submit a wrong code.
@@ -138,6 +156,8 @@ function AuthPage() {
         setInfo("পাসওয়ার্ড বদলানো হয়েছে। এখন ড্যাশবোর্ডে যাচ্ছেন...");
         setTimeout(() => navigate({ to: "/dashboard", replace: true }), 800);
       } else if (mode === "signup") {
+        if (!/^[a-z0-9_]{3,20}$/.test(username.trim().toLowerCase()))
+          throw new Error("Username শুধু ছোট হাতের অক্ষর, সংখ্যা ও _ দিয়ে ৩–২০ অক্ষরের হবে");
         if (!/^01[3-9]\d{8}$/.test(phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
         if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
         if (!captcha) {
@@ -150,6 +170,7 @@ function AuthPage() {
         // verification link to wait for. Sign in right away.
         await doSignUp({
           data: {
+            username: username.trim().toLowerCase(),
             fullName: fullName.trim(),
             email: email.trim(),
             password,
@@ -177,7 +198,10 @@ function AuthPage() {
           setInfo("অ্যাকাউন্ট তৈরি হয়েছে!");
         }
       } else {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const loginId = email.trim();
+        const resolved = loginId.includes("@") ? loginId : (await resolveLogin({ data: { login: loginId } })).email;
+        if (!resolved) throw new Error("এই Username পাওয়া যায়নি। ঠিক করে আবার চেষ্টা করুন।");
+        const { error: err } = await supabase.auth.signInWithPassword({ email: resolved, password });
         if (err) throw err;
       }
     } catch (err) {
@@ -211,6 +235,11 @@ function AuthPage() {
           <form onSubmit={submit} className="mt-5 space-y-4">
             {mode === "signup" && (
               <>
+                <div>
+                  <Field id="username" label="Username" value={username} onChange={(v) => setUsername(v.toLowerCase())} placeholder="যেমন: nazim123" autoComplete="username" required />
+                  <p className="mt-1 text-xs text-muted-foreground">ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও _ দিয়ে ৩–২০ অক্ষর। Login-এ email-এর বদলে এই Username দিয়েও ঢুকতে পারবেন।</p>
+                  {usernameStatus && <p className={`mt-1 border p-2 text-sm ${usernameStatus.startsWith("✓") ? "border-accent/40 bg-accent/10 text-accent" : "border-destructive/40 bg-destructive/10 text-destructive"}`}>{usernameStatus}</p>}
+                </div>
                 <Field id="full-name" label="পুরো নাম" value={fullName} onChange={setFullName} autoComplete="name" required />
                 <Field
                   id="phone"
@@ -236,8 +265,8 @@ function AuthPage() {
             {mode !== "reset" && (
               <Field
                 id="email"
-                label="ইমেইল"
-                type="email"
+                label={mode === "login" ? "ইমেইল বা Username" : "ইমেইল"}
+                type={mode === "login" ? "text" : "email"}
                 value={email}
                 onChange={setEmail}
                 autoComplete="email"
