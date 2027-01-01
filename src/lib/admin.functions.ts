@@ -152,10 +152,14 @@ export const getAdminData = createServerFn({ method: "GET" })
         .limit(200),
       supabase.from("user_roles").select("user_id, role"),
       supabase.from("product_groups").select("*").order("sort_order").order("name"),
+      supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(500),
+      supabase.from("addresses").select("*").order("created_at", { ascending: false }).limit(1000),
+      supabase.from("wishlists").select("*").order("created_at", { ascending: false }).limit(1000),
     ]);
-    // Groups are additive (migration 20261231010000); if that table is not
-    // live yet, the panel must still load with an empty group list.
-    const failed = results.slice(0, -1).find((r) => r.error);
+    // Groups (20261231010000) and the CRUD lists (20270101060000) are
+    // additive; if those policies are not live yet, the panel must still
+    // load with empty lists instead of failing every section.
+    const failed = results.slice(0, 9).find((r) => r.error);
     if (failed?.error) throw new Error("অ্যাডমিন ডেটা লোড করা যায়নি: " + failed.error.message);
     const [
       { data: products },
@@ -168,8 +172,14 @@ export const getAdminData = createServerFn({ method: "GET" })
       { data: reviews },
       { data: roles },
       groupsResult,
+      notificationsResult,
+      addressesResult,
+      wishlistsResult,
     ] = results;
     const groupList = groupsResult.error ? [] : (groupsResult.data ?? []);
+    const notificationList = notificationsResult.error ? [] : (notificationsResult.data ?? []);
+    const addressList = addressesResult.error ? [] : (addressesResult.data ?? []);
+    const wishlistList = wishlistsResult.error ? [] : (wishlistsResult.data ?? []);
 
     const orderList = orders ?? [];
     const itemList = items ?? [];
@@ -238,7 +248,14 @@ export const getAdminData = createServerFn({ method: "GET" })
       orderItems: itemList,
       users: (profiles ?? []).map((p) => ({ ...p, is_admin: adminIds.has(p.id) })),
       withdrawals: wdList,
-      transactions: txList,
+      // reverses_transaction_id (void link) exists in the DB but not yet in
+      // the generated types; surface it so the panel can mark voided rows.
+      transactions: txList as ((typeof txList)[number] & {
+        reverses_transaction_id?: string | null;
+      })[],
+      notifications: notificationList,
+      addresses: addressList,
+      wishlists: wishlistList,
       coupons: coupons ?? [],
       reviews: reviews ?? [],
       reports: { byDay: [...byDay.values()], topProducts },
@@ -1009,12 +1026,15 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
 
 export const sendNotification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { title: string; body: string; userId?: string }) => {
+  .inputValidator((data: { title: string; body: string; userId?: string; link?: string }) => {
     const title = data.title.trim().slice(0, 120);
     const body = data.body.trim().slice(0, 500);
     if (!title) throw new Error("শিরোনাম লিখুন");
     if (!body) throw new Error("বার্তা লিখুন");
-    return { title, body, userId: data.userId ?? "" };
+    const link = (data.link ?? "").trim().slice(0, 300);
+    if (link && !link.startsWith("/"))
+      throw new Error("লিংক সাইটের নিজের পথ হতে হবে (যেমন /dashboard)");
+    return { title, body, userId: data.userId ?? "", link };
   })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
@@ -1029,7 +1049,7 @@ export const sendNotification = createServerFn({ method: "POST" })
     if (targets.length === 0) return { ok: true, sent: 0 };
     const { error } = await supabaseAdmin
       .from("notifications")
-      .insert(targets.map((id) => ({ user_id: id, title: data.title, body: data.body, link: "" })));
+      .insert(targets.map((id) => ({ user_id: id, title: data.title, body: data.body, link: data.link })));
     if (error) throw new Error(error.message);
     return { ok: true, sent: targets.length };
   });
@@ -1224,4 +1244,621 @@ export const getReconcileReport = createServerFn({ method: "GET" })
       pendingWithdrawals,
       pendingOrders,
     };
+  });
+
+/* ============================================================================
+   Admin full CRUD (owner order 2027-01-01, migration 20270101060000).
+   Every function re-checks admin on the server. Money/stock moves go
+   through the single-transaction RPCs; plain records (profile, address,
+   notification, review, history note) are direct service-role writes.
+   Hard delete is used only where nothing financial depends on the row;
+   otherwise void/reversal/cancel keeps the ledger balancing.
+   ============================================================================ */
+
+const phoneOk = (phone: string) => /^[+0-9][0-9\s-]{9,18}$/.test(phone);
+
+export const createManualOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      userId: string;
+      customerName: string;
+      phone: string;
+      address: string;
+      note?: string;
+      insideDhaka: boolean;
+      deliveryCharge: number | null;
+      items: { id: string; quantity: number }[];
+    }) => {
+      const customerName = (data.customerName ?? "").trim().slice(0, 100);
+      const phone = (data.phone ?? "").trim().slice(0, 20);
+      const address = (data.address ?? "").trim().slice(0, 500);
+      if (!data.userId) throw new Error("তালিকা থেকে ইউজার বেছে নিন");
+      if (customerName.length < 2) throw new Error("ক্রেতার নাম লিখুন");
+      if (!phoneOk(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
+      if (address.length < 5) throw new Error("ঠিকানা লিখুন");
+      const items = (data.items ?? [])
+        .map((i) => ({ id: i.id, quantity: Math.floor(Number(i.quantity)) }))
+        .filter((i) => i.id && i.quantity >= 1 && i.quantity <= 99);
+      if (items.length === 0) throw new Error("কমপক্ষে একটি পণ্য বেছে নিন");
+      let deliveryCharge: number | null = null;
+      if (data.deliveryCharge !== null && data.deliveryCharge !== undefined) {
+        deliveryCharge = Math.round(Number(data.deliveryCharge) * 100) / 100;
+        if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || deliveryCharge > 100000)
+          throw new Error("সঠিক ডেলিভারি চার্জ দিন, অথবা ঘরটি খালি রাখুন (নিয়ম অনুযায়ী হবে)");
+      }
+      return {
+        userId: data.userId,
+        customerName,
+        phone,
+        address,
+        note: (data.note ?? "").trim().slice(0, 300),
+        insideDhaka: !!data.insideDhaka,
+        deliveryCharge,
+        items,
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { data: res, error } = await supabaseAdmin.rpc("admin_create_order" as never, {
+      _user_id: data.userId,
+      _name: data.customerName,
+      _phone: data.phone,
+      _address: data.address,
+      _note: data.note,
+      _inside_dhaka: data.insideDhaka,
+      _delivery_charge: data.deliveryCharge,
+      _items: data.items,
+    } as never);
+    if (error) throw rpcError(error, "ম্যানুয়াল অর্ডার তৈরি করা যায়নি, আবার চেষ্টা করুন");
+    return res as { order_id: string; total: number };
+  });
+
+export const updateOrderInfo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      orderId: string;
+      customerName: string;
+      phone: string;
+      address: string;
+      note?: string;
+      insideDhaka: boolean;
+      deliveryCharge: number;
+    }) => {
+      const customerName = (data.customerName ?? "").trim().slice(0, 100);
+      const phone = (data.phone ?? "").trim().slice(0, 20);
+      const address = (data.address ?? "").trim().slice(0, 500);
+      if (customerName.length < 2) throw new Error("ক্রেতার নাম লিখুন");
+      if (!phoneOk(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
+      if (address.length < 5) throw new Error("ঠিকানা লিখুন");
+      const deliveryCharge = Math.round(Number(data.deliveryCharge) * 100) / 100;
+      if (!Number.isFinite(deliveryCharge) || deliveryCharge < 0 || deliveryCharge > 100000)
+        throw new Error("সঠিক ডেলিভারি চার্জ দিন");
+      return {
+        orderId: data.orderId,
+        customerName,
+        phone,
+        address,
+        note: (data.note ?? "").trim().slice(0, 300),
+        insideDhaka: !!data.insideDhaka,
+        deliveryCharge,
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_update_order" as never, {
+      _order_id: data.orderId,
+      _name: data.customerName,
+      _phone: data.phone,
+      _address: data.address,
+      _note: data.note,
+      _inside_dhaka: data.insideDhaka,
+      _delivery_charge: data.deliveryCharge,
+    } as never);
+    if (error) throw rpcError(error, "অর্ডার edit করা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const setOrderItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      orderId: string;
+      items: { productId: string; quantity: number; unitPrice: number }[];
+    }) => {
+      const items = (data.items ?? []).map((i) => ({
+        product_id: i.productId,
+        quantity: Math.floor(Number(i.quantity)),
+        unit_price: Math.round(Number(i.unitPrice) * 100) / 100,
+      }));
+      if (items.length === 0)
+        throw new Error("অর্ডারে কমপক্ষে একটি পণ্য রাখুন — পুরো অর্ডার সরাতে বাতিল করুন");
+      for (const i of items) {
+        if (!i.product_id) throw new Error("পণ্য বেছে নিন");
+        if (!Number.isFinite(i.quantity) || i.quantity < 1 || i.quantity > 99)
+          throw new Error("প্রতিটি পণ্যের পরিমাণ ১-৯৯ এর মধ্যে দিন");
+        if (!Number.isFinite(i.unit_price) || i.unit_price < 0 || i.unit_price > 10000000)
+          throw new Error("প্রতিটি পণ্যের সঠিক দাম দিন");
+      }
+      return { orderId: data.orderId, items };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_set_order_items" as never, {
+      _order_id: data.orderId,
+      _items: data.items,
+    } as never);
+    if (error) throw rpcError(error, "অর্ডারের পণ্য edit করা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const deleteOrderAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { orderId: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_delete_order" as never, {
+      _order_id: data.orderId,
+    } as never);
+    if (error) throw rpcError(error, "অর্ডার মোছা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const updateHistoryNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; note: string }) => ({
+    id: data.id,
+    note: (data.note ?? "").trim().slice(0, 300),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    // Only the note text is editable — status, time and who changed it are
+    // the audit trail and stay untouched.
+    const { error } = await supabaseAdmin
+      .from("order_status_history")
+      .update({ note: data.note })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const deleteHistoryEntry = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("order_status_history").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const updateUserProfile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; fullName: string; phone: string }) => {
+    const fullName = (data.fullName ?? "").trim().slice(0, 100);
+    const phone = (data.phone ?? "").trim().slice(0, 20);
+    if (fullName.length < 2) throw new Error("নাম সঠিকভাবে লিখুন");
+    if (phone && !phoneOk(phone)) throw new Error("মোবাইল নম্বর সঠিকভাবে দিন, অথবা ঘরটি খালি রাখুন");
+    return { userId: data.userId, fullName, phone };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin
+      .from("profiles")
+      .update({ full_name: data.fullName, phone: data.phone })
+      .eq("id", data.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Hard-delete a user only when nothing financial or structural depends on
+// them. Otherwise refuse in Bangla and point at deactivate, so order /
+// wallet / referral history can never be orphaned.
+export const deleteUserAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    if (data.userId === context.userId) throw new Error("নিজের অ্যাকাউন্ট মোছা যাবে না");
+    const supabaseAdmin = await adminClient();
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, wallet_balance")
+      .eq("id", data.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("ইউজার পাওয়া যায়নি");
+    const counts = await Promise.all([
+      supabaseAdmin.from("orders").select("id", { count: "exact", head: true }).eq("user_id", data.userId),
+      supabaseAdmin.from("wallet_transactions").select("id", { count: "exact", head: true }).eq("user_id", data.userId),
+      supabaseAdmin.from("withdrawals").select("id", { count: "exact", head: true }).eq("user_id", data.userId),
+      supabaseAdmin.from("profiles").select("id", { count: "exact", head: true }).eq("referred_by", data.userId),
+      supabaseAdmin.from("user_roles").select("id", { count: "exact", head: true }).eq("user_id", data.userId).eq("role", "admin"),
+    ]);
+    const [orders = 0, txs = 0, wds = 0, downline = 0, adminRole = 0] = counts.map(
+      (c) => c.count ?? 0,
+    );
+    const blockers: string[] = [];
+    if (adminRole > 0) blockers.push("তিনি Admin (আগে অ্যাডমিন অধিকার সরান)");
+    if (orders > 0) blockers.push(`${orders}টি অর্ডার আছে`);
+    if (txs > 0) blockers.push(`${txs}টি ওয়ালেট লেনদেন আছে`);
+    if (wds > 0) blockers.push(`${wds}টি উত্তোলন রেকর্ড আছে`);
+    if (downline > 0) blockers.push(`${downline} জন তার রেফারেলে যোগ দিয়েছেন`);
+    if (Number(profile.wallet_balance) !== 0)
+      blockers.push(`ওয়ালেটে ৳${Number(profile.wallet_balance)} ব্যালেন্স আছে`);
+    if (blockers.length > 0)
+      throw new Error(
+        `এই ইউজারকে পুরোপুরি মোছা যাবে না, কারণ ${blockers.join(", ")}। হিসাবের রেকর্ড রাখতে মোছার বদলে "ইনঅ্যাক্টিভ করুন" ব্যবহার করুন।`,
+      );
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
+    if (error) throw new Error("ইউজার মোছা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const saveAddressAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      id?: string;
+      userId: string;
+      label: string;
+      fullName: string;
+      phone: string;
+      address: string;
+      city: string;
+      insideDhaka: boolean;
+      isDefault: boolean;
+    }) => {
+      const fullName = (data.fullName ?? "").trim().slice(0, 100);
+      const phone = (data.phone ?? "").trim().slice(0, 20);
+      const address = (data.address ?? "").trim().slice(0, 500);
+      if (!data.userId) throw new Error("ইউজার বেছে নিন");
+      if (fullName.length < 2) throw new Error("নাম লিখুন");
+      if (phone && !phoneOk(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
+      if (address.length < 5) throw new Error("ঠিকানা লিখুন");
+      return {
+        id: data.id ?? "",
+        userId: data.userId,
+        label: (data.label ?? "").trim().slice(0, 50) || "বাসা",
+        fullName,
+        phone,
+        address,
+        city: (data.city ?? "").trim().slice(0, 100),
+        insideDhaka: !!data.insideDhaka,
+        isDefault: !!data.isDefault,
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const row = {
+      user_id: data.userId,
+      label: data.label,
+      full_name: data.fullName,
+      phone: data.phone,
+      address: data.address,
+      city: data.city,
+      is_inside_dhaka: data.insideDhaka,
+      is_default: data.isDefault,
+      updated_at: new Date().toISOString(),
+    };
+    if (data.isDefault) {
+      // One default per user.
+      await supabaseAdmin
+        .from("addresses")
+        .update({ is_default: false })
+        .eq("user_id", data.userId);
+    }
+    const { error } = data.id
+      ? await supabaseAdmin.from("addresses").update(row).eq("id", data.id)
+      : await supabaseAdmin.from("addresses").insert(row);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const deleteAddressAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("addresses").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const deleteWishlistAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("wishlists").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const updateWalletTxNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; description: string }) => {
+    const description = (data.description ?? "").trim().slice(0, 200);
+    if (!description) throw new Error("বিবরণ লিখুন");
+    return { id: data.id, description };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    // Description only — amount/kind/user are the ledger and never edit.
+    const { error } = await supabaseAdmin
+      .from("wallet_transactions")
+      .update({ description: data.description })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const voidWalletTx = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; reason: string }) => {
+    const reason = (data.reason ?? "").trim().slice(0, 200);
+    if (!reason) throw new Error("বাতিলের কারণ লিখুন");
+    return { id: data.id, reason };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_void_wallet_tx" as never, {
+      _tx_id: data.id,
+      _reason: data.reason,
+    } as never);
+    if (error) throw rpcError(error, "লেনদেন বাতিল করা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+const withdrawalInput = (data: { amount: number; method: string; accountNumber: string }) => {
+  const amount = Math.round(Number(data.amount) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000)
+    throw new Error("সঠিক পরিমাণ দিন");
+  if (!["bkash", "nagad", "rocket"].includes(data.method))
+    throw new Error("পেমেন্ট মাধ্যম নির্বাচন করুন");
+  const accountNumber = (data.accountNumber ?? "").trim();
+  if (!/^01[3-9][0-9]{8}$/.test(accountNumber)) throw new Error("সঠিক অ্যাকাউন্ট নম্বর দিন");
+  return { amount, method: data.method, accountNumber };
+};
+
+export const createWithdrawalAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { userId: string; amount: number; method: string; accountNumber: string }) => {
+    if (!data.userId) throw new Error("ইউজার বেছে নিন");
+    return { userId: data.userId, ...withdrawalInput(data) };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_create_withdrawal" as never, {
+      _user_id: data.userId,
+      _amount: data.amount,
+      _method: data.method,
+      _account_number: data.accountNumber,
+    } as never);
+    if (error) throw rpcError(error, "উত্তোলন তৈরি করা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const updateWithdrawalAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; amount: number; method: string; accountNumber: string }) => ({
+    id: data.id,
+    ...withdrawalInput(data),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_update_withdrawal" as never, {
+      _withdrawal_id: data.id,
+      _amount: data.amount,
+      _method: data.method,
+      _account_number: data.accountNumber,
+    } as never);
+    if (error) throw rpcError(error, "উত্তোলন edit করা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const deleteWithdrawalAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.rpc("admin_delete_withdrawal" as never, {
+      _withdrawal_id: data.id,
+    } as never);
+    if (error) throw rpcError(error, "উত্তোলন মোছা যায়নি, আবার চেষ্টা করুন");
+    return { ok: true };
+  });
+
+export const updateNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string; title: string; body: string; link: string }) => {
+    const title = (data.title ?? "").trim().slice(0, 120);
+    const body = (data.body ?? "").trim().slice(0, 500);
+    const link = (data.link ?? "").trim().slice(0, 300);
+    if (!title) throw new Error("শিরোনাম লিখুন");
+    if (!body) throw new Error("বার্তা লিখুন");
+    if (link && !link.startsWith("/"))
+      throw new Error("লিংক সাইটের নিজের পথ হতে হবে (যেমন /dashboard)");
+    return { id: data.id, title, body, link };
+  })
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin
+      .from("notifications")
+      .update({ title: data.title, body: data.body, link: data.link })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const deleteNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("notifications").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const saveReviewAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      id?: string;
+      userId?: string;
+      productId?: string;
+      reviewerName: string;
+      rating: number;
+      comment: string;
+    }) => {
+      const rating = Math.floor(Number(data.rating));
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5)
+        throw new Error("রেটিং ১-৫ এর মধ্যে দিন");
+      return {
+        id: data.id ?? "",
+        userId: data.userId ?? "",
+        productId: data.productId ?? "",
+        reviewerName: (data.reviewerName ?? "").trim().slice(0, 100),
+        rating,
+        comment: (data.comment ?? "").trim().slice(0, 1000),
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    if (data.id) {
+      const { error } = await supabaseAdmin
+        .from("product_reviews")
+        .update({
+          reviewer_name: data.reviewerName,
+          rating: data.rating,
+          comment: data.comment,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", data.id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    if (!data.userId || !data.productId) throw new Error("ইউজার ও পণ্য বেছে নিন");
+    const { error } = await supabaseAdmin.from("product_reviews").insert({
+      user_id: data.userId,
+      product_id: data.productId,
+      reviewer_name: data.reviewerName,
+      rating: data.rating,
+      comment: data.comment,
+    });
+    if (error) {
+      if (/duplicate|unique/i.test(error.message))
+        throw new Error("এই ইউজার এই পণ্যে আগেই রিভিউ দিয়েছেন — তালিকা থেকে সেটি edit করুন");
+      throw new Error(error.message);
+    }
+    return { ok: true };
+  });
+
+export const deleteReviewAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { id: string }) => data)
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { error } = await supabaseAdmin.from("product_reviews").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Owner's 340 rule as the reset target (100/80/50/20/20/20/20/30, buyer
+// cashback 0, every package order pays, delivery 60/120).
+const COMMISSION_DEFAULTS: Record<string, number> = {
+  self_cashback: 0,
+  level1_percent: 10,
+  level1_fixed: 100,
+  level2_fixed: 80,
+  level3_fixed: 50,
+  level4_fixed: 20,
+  level5_fixed: 20,
+  level6_fixed: 20,
+  level7_fixed: 20,
+  level8_fixed: 30,
+  max_levels: 8,
+  commission_every_order: 1,
+  withdrawal_min: 100,
+  delivery_charge_dhaka: 60,
+  delivery_charge_outside: 120,
+  free_delivery_min: 0,
+};
+
+export const resetCommissionSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const now = new Date().toISOString();
+    const rows = Object.entries(COMMISSION_DEFAULTS).map(([key, value]) => ({
+      key,
+      value,
+      updated_at: now,
+    }));
+    const { error } = await context.supabase.from("commission_settings").upsert(rows);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Mirrors SITE_SETTING_DEFAULTS in shop.functions.ts (kept in sync by hand;
+// both are the owner's current defaults: splash/hero off, light theme).
+const SITE_SETTING_DEFAULTS_ADMIN: Record<string, string> = {
+  show_splash: "0",
+  show_hero: "0",
+  hero_title: "পণ্য হাতে পেয়ে টাকা",
+  hero_subtitle: "কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা।",
+  show_featured: "1",
+  featured_title: "ফিচার্ড",
+  show_products: "1",
+  products_title: "সব পণ্য",
+  show_group_filter: "1",
+  show_footer: "1",
+  show_benefits: "1",
+  show_how_order: "1",
+  show_faq: "1",
+  show_cta: "1",
+  coupons_enabled: "1",
+  registration_enabled: "1",
+  withdrawals_enabled: "1",
+  default_theme: "light",
+};
+
+export const resetSiteSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const rows = Object.entries(SITE_SETTING_DEFAULTS_ADMIN).map(([key, value]) => ({
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    }));
+    const { error } = await supabaseAdmin.from("site_settings").upsert(rows, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
