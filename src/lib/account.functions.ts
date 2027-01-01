@@ -57,6 +57,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       { data: settings },
       { count: unread },
       { count: wishlistCount },
+      { data: statsTxs },
     ] = await Promise.all([
       supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
       supabase.from("orders").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -71,7 +72,15 @@ export const getDashboard = createServerFn({ method: "GET" })
       supabase.from("commission_settings").select("*"),
       supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
       supabase.from("wishlists").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      // All money rows for totals: the 100-row history limit above must
+      // not shrink referral earnings once a user has many transactions.
+      supabase
+        .from("wallet_transactions")
+        .select("amount, kind, level")
+        .eq("user_id", userId)
+        .in("kind", ["referral", "reversal", "purchase_cashback"]),
     ]);
+    const allTxs = statsTxs ?? [];
 
     // Team tree needs the service-role client. If the hosting env has no
     // service key yet, degrade to empty team data instead of failing the
@@ -89,7 +98,7 @@ export const getDashboard = createServerFn({ method: "GET" })
         }
         const { data: kids } = await supabaseAdmin.from("profiles").select("id, is_active").in("referred_by", current);
         const rows = kids ?? [];
-        const earned = (txs ?? []).filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
+        const earned = allTxs.filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
         levels.push({
           level: lvl,
           members: rows.length,
@@ -110,7 +119,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       console.error("[dashboard] team data unavailable:", err instanceof Error ? err.message : err);
       if (levels.length === 0) {
         for (let lvl = 1; lvl <= 8; lvl++) {
-          const earned = (txs ?? []).filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
+          const earned = allTxs.filter((t) => t.level === lvl).reduce((s, t) => s + Number(t.amount), 0);
           levels.push({ level: lvl, members: 0, active: 0, earned });
         }
       }
@@ -142,8 +151,8 @@ export const getDashboard = createServerFn({ method: "GET" })
       stats: {
         spent: orderList.filter((o) => o.status === "delivered").reduce((s, o) => s + Number(o.total), 0),
         openOrders: orderList.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length,
-        referralEarned: txList.filter((t) => t.kind === "referral" || t.kind === "referral_reversal").reduce((s, t) => s + Number(t.amount), 0),
-        cashback: txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
+        referralEarned: allTxs.filter((t) => t.kind === "referral" || (t.kind === "reversal" && t.level != null)).reduce((s, t) => s + Number(t.amount), 0),
+        cashback: allTxs.filter((t) => t.kind === "purchase_cashback" || (t.kind === "reversal" && t.level == null)).reduce((s, t) => s + Number(t.amount), 0),
         withdrawn: wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
         pendingWithdrawal: wdList.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount), 0),
       },
