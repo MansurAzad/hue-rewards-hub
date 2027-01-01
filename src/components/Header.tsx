@@ -69,7 +69,7 @@ export function Header() {
         .from("user_roles")
         .select("role")
         .eq("user_id", user!.id)
-        .eq("role", "admin")
+        .in("role", ["admin", "staff"])
         .maybeSingle();
       return !!data;
     },
@@ -159,7 +159,7 @@ export function Header() {
               to="/admin"
               className="hidden min-h-11 items-center border border-accent px-2.5 py-1.5 font-display text-xs uppercase text-accent hover:text-foreground sm:flex"
             >
-              অ্যাডমিন প্যানেল
+              প্যানেল
             </Link>
           )}
           {user && (
@@ -252,7 +252,7 @@ export function Header() {
                     <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">উইশলিস্ট</Link>
                     <Link to="/notifications" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-2 text-sm font-semibold text-foreground [&.active]:border-brand [&.active]:text-brand">নোটিফিকেশন{unread > 0 ? ` (${unread})` : ""}</Link>
                     {isAdmin && (
-                      <Link to="/admin" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-accent px-2 text-sm font-semibold text-accent [&.active]:bg-accent [&.active]:text-accent-foreground">অ্যাডমিন প্যানেল</Link>
+                      <Link to="/admin" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center justify-center rounded-xl border border-accent px-2 text-sm font-semibold text-accent [&.active]:bg-accent [&.active]:text-accent-foreground">প্যানেল</Link>
                     )}
                     <button
                       onClick={() => { setMenuOpen(false); void signOut(); }}

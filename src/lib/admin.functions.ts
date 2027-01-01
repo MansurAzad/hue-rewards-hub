@@ -10,6 +10,52 @@ async function assertAdmin(supabase: SupabaseClient<Database>, userId: string) {
   if (!data) throw new Error("Forbidden");
 }
 
+// Staff role (owner decision 2027-01-01): below admin. Staff work orders,
+// products, stock, reviews, notifications and courier info; money
+// (wallet/withdrawals/transactions/coupons), roles and settings stay
+// admin-only. Every server function checks here, not just the UI.
+async function actorRole(supabase: SupabaseClient<Database>, userId: string): Promise<"admin" | "staff" | null> {
+  const { data: isAdmin } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (isAdmin) return "admin";
+  const { data: isStaff } = await supabase.rpc("has_role", { _user_id: userId, _role: "staff" });
+  if (isStaff) return "staff";
+  return null;
+}
+
+async function assertStaffOrAdmin(supabase: SupabaseClient<Database>, userId: string) {
+  const role = await actorRole(supabase, userId);
+  if (!role) throw new Error("Forbidden");
+  return role;
+}
+
+// Audit log: who did what in the panel. Best-effort (a log failure must
+// not undo a completed money/order action), written with service role.
+async function auditLog(
+  context: { supabase: SupabaseClient<Database>; userId: string },
+  action: string,
+  entity = "",
+  entityId = "",
+  detail = "",
+) {
+  try {
+    const role = (await actorRole(context.supabase, context.userId)) ?? "";
+    const { data: me } = await context.supabase
+      .from("profiles").select("email").eq("id", context.userId).maybeSingle();
+    const supabaseAdmin = await adminClient();
+    await supabaseAdmin.from("admin_audit_log" as never).insert({
+      actor_id: context.userId,
+      actor_email: me?.email ?? "",
+      actor_role: role,
+      action,
+      entity,
+      entity_id: String(entityId ?? ""),
+      detail: String(detail ?? "").slice(0, 500),
+    } as never);
+  } catch {
+    // never block the real action on audit failure
+  }
+}
+
 // Reads in the admin panel run with the admin's own JWT under RLS
 // (admin-read policies, migration 20261229040000), so every section loads
 // even when the hosting env has no service key. Writes and money moves
@@ -130,33 +176,36 @@ export const updateCommissionSettings = createServerFn({ method: "POST" })
       if (total !== 340)
         warning = `সতর্কতা: ৮ লেভেলের মোট এখন ৳${total} (মালিকের নিয়ম ৳৩৪০ = ১০০/৮০/৫০/২০/২০/২০/২০/৩০)। ইচ্ছা করে বদলে থাকলে ঠিক আছে।`;
     }
+    await auditLog(context, "রেফারেল নিয়ম বদল", "commission_settings", "", JSON.stringify(data));
     return { ok: true, warning };
   });
 
 export const getAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const role = await assertStaffOrAdmin(context.supabase, context.userId);
+    const isStaff = role === "staff";
     const supabase = context.supabase;
+    const empty = Promise.resolve({ data: [], error: null }) as never;
 
     const results = await Promise.all([
       supabase.from("products").select("*").order("created_at", { ascending: false }),
       supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
       supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(1000),
-      supabase.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("wallet_transactions").select("*").order("created_at", { ascending: false }).limit(1000),
-      supabase.from("coupons").select("*").order("created_at", { ascending: false }),
+      isStaff ? empty : supabase.from("withdrawals").select("*").order("created_at", { ascending: false }).limit(500),
+      isStaff ? empty : supabase.from("wallet_transactions").select("*").order("created_at", { ascending: false }).limit(1000),
+      isStaff ? empty : supabase.from("coupons").select("*").order("created_at", { ascending: false }),
       supabase.from("order_items").select("*").limit(3000),
       supabase
         .from("product_reviews")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(200),
-      supabase.from("user_roles").select("user_id, role"),
+      isStaff ? empty : supabase.from("user_roles").select("user_id, role"),
       supabase.from("product_groups").select("*").order("sort_order").order("name"),
       supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("addresses").select("*").order("created_at", { ascending: false }).limit(1000),
-      supabase.from("wishlists").select("*").order("created_at", { ascending: false }).limit(1000),
+      isStaff ? empty : supabase.from("addresses").select("*").order("created_at", { ascending: false }).limit(1000),
+      isStaff ? empty : supabase.from("wishlists").select("*").order("created_at", { ascending: false }).limit(1000),
     ]);
     // Groups (20261231010000) and the CRUD lists (20270101060000) are
     // additive; if those policies are not live yet, the panel must still
@@ -213,6 +262,14 @@ export const getAdminData = createServerFn({ method: "GET" })
     const topProducts = [...productTotals.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 8);
 
     const adminIds = new Set((roles ?? []).filter((r) => r.role === "admin").map((r) => r.user_id));
+    const staffIds = new Set((roles ?? []).filter((r) => r.role === "staff").map((r) => r.user_id));
+    let auditList: unknown[] = [];
+    if (!isStaff) {
+      const { data: auditRows } = await supabase
+        .from("admin_audit_log" as never).select("*")
+        .order("created_at", { ascending: false }).limit(200);
+      auditList = (auditRows as unknown[]) ?? [];
+    }
     const txList = txs ?? [];
     const wdList = withdrawals ?? [];
     const productList = products ?? [];
@@ -248,7 +305,14 @@ export const getAdminData = createServerFn({ method: "GET" })
       productGroups: groupList,
       orders: orderList,
       orderItems: itemList,
-      users: (profiles ?? []).map((p) => ({ ...p, is_admin: adminIds.has(p.id) })),
+      actorRole: role,
+      auditLog: auditList as { id: string; actor_email: string; actor_role: string; action: string; entity: string; entity_id: string; detail: string; created_at: string }[],
+      users: (profiles ?? []).map((p) => ({
+        ...p,
+        wallet_balance: isStaff ? 0 : p.wallet_balance,
+        is_admin: adminIds.has(p.id),
+        is_staff: staffIds.has(p.id),
+      })),
       withdrawals: wdList,
       // reverses_transaction_id (void link) exists in the DB but not yet in
       // the generated types; surface it so the panel can mark voided rows.
@@ -283,26 +347,26 @@ export const getAdminData = createServerFn({ method: "GET" })
         deliveredOrders: exact ? exact.delivered_orders : delivered.length,
         totalUsers: exact ? exact.total_users : (profiles ?? []).length,
         activeUsers: exact ? exact.active_users : (profiles ?? []).filter((p) => p.is_active).length,
-        walletLiability: exact
+        walletLiability: isStaff ? 0 : exact
           ? Number(exact.wallet_liability)
           : (profiles ?? []).reduce((s, p) => s + Number(p.wallet_balance), 0),
         // Net of reversals: a cancelled delivered order writes negative
         // 'reversal' rows, so commission/cashback must include them.
-        commissionPaid: exact
+        commissionPaid: isStaff ? 0 : exact
           ? Number(exact.commission_net)
           : txList
               .filter((t) => t.kind === "referral" || t.kind === "reversal")
               .reduce((s, t) => s + Number(t.amount), 0),
-        cashbackPaid: exact
+        cashbackPaid: isStaff ? 0 : exact
           ? Number(exact.cashback_net)
           : txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
-        withdrawnTotal: exact
+        withdrawnTotal: isStaff ? 0 : exact
           ? Number(exact.withdrawn_total)
           : wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
-        pendingWithdrawals: exact
+        pendingWithdrawals: isStaff ? 0 : exact
           ? exact.pending_withdrawals
           : wdList.filter((w) => w.status === "pending").length,
-        pendingWithdrawalAmount: exact
+        pendingWithdrawalAmount: isStaff ? 0 : exact
           ? Number(exact.pending_withdrawal_amount)
           : wdList.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount), 0),
         lowStock: productList.filter((p) => p.is_active && p.stock <= 5).length,
@@ -316,7 +380,7 @@ export const getAdminOrderDetail = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabase = context.supabase;
     const results = await Promise.all([
       supabase.from("orders").select("*").eq("id", data.id).maybeSingle(),
@@ -344,7 +408,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return { orderId: data.orderId, status: data.status, note: (data.note ?? "").trim().slice(0, 300) };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
 
     const { data: order } = await supabaseAdmin
@@ -353,6 +417,10 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       .eq("id", data.orderId)
       .maybeSingle();
     if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
+    // Staff may confirm/ship only; delivered pays commission and
+    // cancelled reverses money, so both stay admin-only.
+    if (actor === "staff" && !["confirmed", "shipped"].includes(data.status))
+      throw new Error("Staff শুধু অর্ডার কনফার্ম ও পাঠানো (shipped) করতে পারবেন। ডেলিভারি/বাতিল Admin করবেন।");
     if (order.status === data.status) {
       // Retry/repair paths (both idempotent in the DB):
       // delivered -> re-attempt commission payout;
@@ -445,6 +513,7 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
       if (rpcErr)
         throw rpcError(rpcErr, "অর্ডার ডেলিভারি হয়েছে, কিন্তু কমিশন দেওয়া বাকি আছে — 'কমিশন আবার চেষ্টা' চাপুন");
     }
+    await auditLog(context, `অর্ডার স্ট্যাটাস: ${order.status} → ${data.status}`, "order", data.orderId);
     return { ok: true };
   });
 
@@ -519,7 +588,7 @@ export const saveProduct = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     // Group is the managed form of category: keep products.category in sync
     // with the group name so the storefront filter keeps working. A typed
@@ -566,7 +635,14 @@ export const saveProduct = createServerFn({ method: "POST" })
       stock: Math.max(0, Math.floor(Number(data.stock) || 0)),
       is_active: data.is_active,
       is_featured: data.is_featured,
-      commission_enabled: data.commission_enabled ?? false,
+      // Staff cannot change the commission toggle (money rule, admin-only):
+      // keep the existing value, new products default off.
+      commission_enabled:
+        actor === "staff"
+          ? data.id
+            ? ((await supabaseAdmin.from("products").select("commission_enabled").eq("id", data.id).maybeSingle()).data?.commission_enabled ?? false)
+            : false
+          : (data.commission_enabled ?? false),
       updated_at: new Date().toISOString(),
     };
     if (!data.id) {
@@ -622,7 +698,7 @@ export const setProductActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string; is_active: boolean }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin
       .from("products")
@@ -638,7 +714,7 @@ export const duplicateProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { data: src, error: sErr } = await supabaseAdmin
       .from("products")
@@ -671,7 +747,7 @@ export const setProductGroup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string; group_id: string | null }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     let category = "";
     if (data.group_id) {
@@ -702,7 +778,7 @@ export const saveProductGroup = createServerFn({ method: "POST" })
     return { ...data, name };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const row = {
       name: data.name,
@@ -737,7 +813,7 @@ export const deleteProductGroup = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error: pErr } = await supabaseAdmin
       .from("products")
@@ -759,7 +835,7 @@ export const adjustStock = createServerFn({ method: "POST" })
     return { id: data.id, stock, version: data.version };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     let query = supabaseAdmin.from("products").update({ stock: data.stock }).eq("id", data.id);
     if (data.version !== undefined) query = query.eq("version", data.version);
@@ -817,6 +893,7 @@ export const saveCoupon = createServerFn({ method: "POST" })
       ? await supabaseAdmin.from("coupons").update(row).eq("id", data.id)
       : await supabaseAdmin.from("coupons").insert(row);
     if (error) throw new Error(error.message);
+    await auditLog(context, "কুপন সংরক্ষণ", "coupon", data.id ?? "", data.code ?? "");
     return { ok: true };
   });
 
@@ -828,6 +905,7 @@ export const deleteCoupon = createServerFn({ method: "POST" })
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("coupons").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+    await auditLog(context, "কুপন মোছা", "coupon", data.id);
     return { ok: true };
   });
 
@@ -845,6 +923,7 @@ export const processWithdrawal = createServerFn({ method: "POST" })
       _note: (data.note ?? "").trim().slice(0, 300),
     } as never);
     if (error) throw rpcError(error, "উত্তোলন প্রসেস করা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, data.approve ? "উত্তোলন অনুমোদন" : "উত্তোলন বাতিল", "withdrawal", data.id);
     return { ok: true };
   });
 
@@ -868,6 +947,7 @@ export const adjustWallet = createServerFn({ method: "POST" })
       _description: data.description,
     } as never);
     if (error) throw rpcError(error, "ওয়ালেট সমন্বয় করা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, "ম্যানুয়াল কমিশন/ওয়ালেট সমন্বয়", "user", data.userId, `${data.amount} — ${data.description}`);
     return { ok: true };
   });
 
@@ -879,41 +959,36 @@ export const setUserActive = createServerFn({ method: "POST" })
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("profiles").update({ is_active: data.isActive }).eq("id", data.userId);
     if (error) throw new Error(error.message);
+    await auditLog(context, data.isActive ? "ইউজার অ্যাক্টিভ" : "ইউজার ইনঅ্যাক্টিভ", "user", data.userId);
     return { ok: true };
   });
 
 export const setUserRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { userId: string; makeAdmin: boolean }) => data)
+  .inputValidator((data: { userId: string; role?: "admin" | "staff" | "none"; makeAdmin?: boolean }) => ({
+    userId: data.userId,
+    role: data.role ?? (data.makeAdmin ? "admin" : "none"),
+  }))
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    if (data.userId === context.userId && !data.makeAdmin) throw new Error("নিজের অ্যাডমিন অধিকার সরানো যাবে না");
+    if (data.userId === context.userId && data.role !== "admin")
+      throw new Error("নিজের অ্যাডমিন অধিকার সরানো যাবে না");
     const supabaseAdmin = await adminClient();
-    if (data.makeAdmin) {
+    // Remove both elevated roles first, then add the chosen one, so a
+    // user is never admin+staff at once by accident.
+    const { error: delErr } = await supabaseAdmin
+      .from("user_roles").delete().eq("user_id", data.userId).in("role", ["admin", "staff"]);
+    if (delErr) throw new Error(delErr.message);
+    if (data.role !== "none") {
       const { error } = await supabaseAdmin
         .from("user_roles")
-        .upsert({ user_id: data.userId, role: "admin" }, { onConflict: "user_id,role" });
-      if (error) throw new Error(error.message);
-    } else {
-      const { error } = await supabaseAdmin
-        .from("user_roles")
-        .delete()
-        .eq("user_id", data.userId)
-        .eq("role", "admin");
+        .upsert({ user_id: data.userId, role: data.role }, { onConflict: "user_id,role" });
       if (error) throw new Error(error.message);
     }
+    await auditLog(context, `ভূমিকা বদল: ${data.role}`, "user", data.userId);
     return { ok: true };
   });
 
-// Admin creates a user (or another admin) directly from the panel.
-// The auth user is created with the service-role client and a confirmed
-// email; the signup trigger then makes the profile, referral code and
-// 'user' role. Referrer (code or email) is resolved and validated BEFORE
-// creation and passed as signup metadata so the trigger sets referred_by.
-// A brand-new user cannot form a referral cycle (nobody points to them
-// yet); the self-referral case is impossible because the referrer must
-// already exist. If any step after creation fails, the auth user is
-// deleted again so no half-made account is left behind.
 export const createUserByAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
@@ -923,7 +998,7 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
       password: string;
       phone?: string;
       referrer?: string;
-      role: "user" | "admin";
+      role: "user" | "admin" | "staff";
       isActive: boolean;
     }) => {
       const fullName = (data.fullName ?? "").trim().slice(0, 100);
@@ -938,7 +1013,7 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
       if (phone && !/^01[3-9]\d{8}$/.test(phone))
         throw new Error("মোবাইল নম্বর সঠিকভাবে দিন (01XXXXXXXXX), অথবা ঘরটি খালি রাখুন");
       const referrer = (data.referrer ?? "").trim().slice(0, 200);
-      const role = data.role === "admin" ? "admin" : "user";
+      const role = data.role === "admin" ? "admin" : data.role === "staff" ? "staff" : "user";
       return { fullName, email, password, phone, referrer, role, isActive: !!data.isActive };
     },
   )
@@ -1013,12 +1088,13 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
         .select("id, referral_code, referred_by")
         .single();
       if (profileError || !profile) throw new Error("profile");
-      if (data.role === "admin") {
+      if (data.role !== "user") {
         const { error: roleError } = await supabaseAdmin
           .from("user_roles")
-          .upsert({ user_id: newId, role: "admin" }, { onConflict: "user_id,role" });
+          .upsert({ user_id: newId, role: data.role as "admin" | "staff" }, { onConflict: "user_id,role" });
         if (roleError) throw new Error("role");
       }
+      await auditLog(context, `ইউজার তৈরি (${data.role})`, "user", newId, data.email);
       return {
         ok: true,
         email: data.email,
@@ -1045,7 +1121,7 @@ export const sendNotification = createServerFn({ method: "POST" })
     return { title, body, userId: data.userId ?? "", link };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     let targets: string[] = [];
     if (data.userId) {
@@ -1089,6 +1165,7 @@ export const saveSiteSettings = createServerFn({ method: "POST" })
     if (rows.length === 0) return { ok: true };
     const { error } = await supabaseAdmin.from("site_settings").upsert(rows, { onConflict: "key" });
     if (error) throw new Error(error.message);
+    await auditLog(context, "সাইট সেটিংস বদল", "site_settings", "", Object.keys(data.settings).join(","));
     return { ok: true };
   });
 
@@ -1308,7 +1385,7 @@ export const createManualOrder = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { data: res, error } = await supabaseAdmin.rpc("admin_create_order" as never, {
       _user_id: data.userId,
@@ -1357,7 +1434,7 @@ export const updateOrderInfo = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.rpc("admin_update_order" as never, {
       _order_id: data.orderId,
@@ -1369,6 +1446,7 @@ export const updateOrderInfo = createServerFn({ method: "POST" })
       _delivery_charge: data.deliveryCharge,
     } as never);
     if (error) throw rpcError(error, "অর্ডার edit করা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, "অর্ডারের তথ্য edit", "order", data.orderId);
     return { ok: true };
   });
 
@@ -1417,6 +1495,7 @@ export const deleteOrderAdmin = createServerFn({ method: "POST" })
       _order_id: data.orderId,
     } as never);
     if (error) throw rpcError(error, "অর্ডার মোছা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, "অর্ডার মোছা", "order", data.orderId);
     return { ok: true };
   });
 
@@ -1427,7 +1506,7 @@ export const updateHistoryNote = createServerFn({ method: "POST" })
     note: (data.note ?? "").trim().slice(0, 300),
   }))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     // Only the note text is editable — status, time and who changed it are
     // the audit trail and stay untouched.
@@ -1514,6 +1593,7 @@ export const deleteUserAdmin = createServerFn({ method: "POST" })
       );
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
     if (error) throw new Error("ইউজার মোছা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, "ইউজার মোছা", "user", data.userId, profile.full_name ?? "");
     return { ok: true };
   });
 
@@ -1635,6 +1715,7 @@ export const voidWalletTx = createServerFn({ method: "POST" })
       _reason: data.reason,
     } as never);
     if (error) throw rpcError(error, "লেনদেন বাতিল করা যায়নি, আবার চেষ্টা করুন");
+    await auditLog(context, "লেনদেন void", "wallet_transaction", data.id ?? "");
     return { ok: true };
   });
 
@@ -1713,7 +1794,7 @@ export const updateNotification = createServerFn({ method: "POST" })
     return { id: data.id, title, body, link };
   })
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin
       .from("notifications")
@@ -1727,7 +1808,7 @@ export const deleteNotification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("notifications").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -1759,7 +1840,7 @@ export const saveReviewAdmin = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     if (data.id) {
       const { error } = await supabaseAdmin
@@ -1794,7 +1875,7 @@ export const deleteReviewAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { id: string }) => data)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context.supabase, context.userId);
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
     const supabaseAdmin = await adminClient();
     const { error } = await supabaseAdmin.from("product_reviews").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -1873,5 +1954,65 @@ export const resetSiteSettings = createServerFn({ method: "POST" })
     }));
     const { error } = await supabaseAdmin.from("site_settings").upsert(rows, { onConflict: "key" });
     if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+// Courier / COD reconciliation (owner decision 2027-01-01 step 5).
+// Staff may record courier name, tracking id and what the courier
+// collected from the customer. Marking money actually received back
+// from the courier is admin-only (it is the owner's cash).
+export const updateOrderCourier = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (data: {
+      orderId: string;
+      courierName: string;
+      courierTracking: string;
+      codCollected: number | null;
+      codReceived: number | null;
+      codNote: string;
+    }) => {
+      const amount = (v: number | null) => {
+        if (v === null || v === undefined || (v as unknown) === "") return null;
+        const n = Math.round(Number(v) * 100) / 100;
+        if (!Number.isFinite(n) || n < 0 || n > 10000000) throw new Error("সঠিক টাকার পরিমাণ দিন");
+        return n;
+      };
+      return {
+        orderId: data.orderId,
+        courierName: (data.courierName ?? "").trim().slice(0, 100),
+        courierTracking: (data.courierTracking ?? "").trim().slice(0, 100),
+        codCollected: amount(data.codCollected),
+        codReceived: amount(data.codReceived),
+        codNote: (data.codNote ?? "").trim().slice(0, 300),
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    const actor = await assertStaffOrAdmin(context.supabase, context.userId);
+    const supabaseAdmin = await adminClient();
+    const { data: order } = await supabaseAdmin
+      .from("orders").select("id, status, total, cod_received").eq("id", data.orderId).maybeSingle();
+    if (!order) throw new Error("অর্ডার পাওয়া যায়নি");
+    if (actor === "staff" && data.codReceived !== null && Number(order.cod_received ?? -1) !== data.codReceived)
+      throw new Error("Courier থেকে টাকা পাওয়ার হিসাব শুধু Admin বসাতে পারবেন");
+    const { error } = await supabaseAdmin
+      .from("orders")
+      .update({
+        courier_name: data.courierName,
+        courier_tracking: data.courierTracking,
+        cod_collected: data.codCollected,
+        cod_received: actor === "staff" ? order.cod_received : data.codReceived,
+        cod_received_at:
+          actor !== "staff" && data.codReceived !== null ? new Date().toISOString() : undefined,
+        cod_note: data.codNote,
+        updated_at: new Date().toISOString(),
+      } as never)
+      .eq("id", data.orderId);
+    if (error) throw rpcError(error, "Courier তথ্য সংরক্ষণ করা যায়নি (migration চালানো হয়েছে তো?)");
+    await auditLog(
+      context, "Courier/COD তথ্য বদল", "order", data.orderId,
+      `${data.courierName} ${data.courierTracking} collected=${data.codCollected ?? "-"} received=${data.codReceived ?? "-"}`,
+    );
     return { ok: true };
   });
