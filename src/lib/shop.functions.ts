@@ -227,6 +227,10 @@ export const getSiteSettings = createServerFn({ method: "GET" }).handler(async (
     if (error) throw new Error(error.message);
     const out = { ...SITE_SETTING_DEFAULTS };
     for (const row of data ?? []) if (row.key in out) out[row.key] = row.value;
+    // Fail safe: registration is ON unless the admin explicitly set "0".
+    // A missing/blank/garbled value must never lock new customers out
+    // (2027-01-01 bug report: signup showed "registration closed").
+    if (out["registration_enabled"] !== "0") out["registration_enabled"] = "1";
     return out;
   } catch {
     return { ...SITE_SETTING_DEFAULTS };

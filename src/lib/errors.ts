@@ -12,7 +12,7 @@ const MAP: [RegExp, string][] = [
   [/rate limit|too many requests|over_email_send_rate_limit/i, "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
   [/otp.*expired|token.*expired|link.*expired|expired.*link/i, "লিংকটির মেয়াদ শেষ। আবার নতুন লিংক পাঠান।"],
   [/unable to validate email|invalid email|email address.*invalid/i, "সঠিক ইমেইল ঠিকানা দিন।"],
-  [/signups? (are )?not allowed|signup.*disabled/i, "এখন নতুন রেজিস্ট্রেশন বন্ধ আছে। পরে আবার চেষ্টা করুন।"],
+  [/signups? (are )?not allowed|signup.*disabled/i, "পেজটি পুরনো হয়ে গেছে। পেজটি refresh করে আবার অ্যাকাউন্ট খুলুন।"],
   [/network|failed to fetch|fetch failed/i, "ইন্টারনেট সংযোগে সমস্যা হয়েছে। সংযোগ দেখে আবার চেষ্টা করুন।"],
   [/jwt|session.*expired|not authenticated|unauthorized/i, "লগইনের মেয়াদ শেষ। আবার লগইন করুন।"],
   [/duplicate key|already exists/i, "এই তথ্য আগেই সংরক্ষিত আছে।"],
