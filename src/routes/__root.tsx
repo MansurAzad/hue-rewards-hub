@@ -236,7 +236,12 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_OUT") {
+        // Never show the previous account's cached orders/wallet to the
+        // next person who signs in on this browser.
+        for (const key of ["dashboard", "addresses", "notifications", "wishlist", "order", "admin", "commission-admin"])
+          queryClient.removeQueries({ queryKey: [key] });
+      } else queryClient.invalidateQueries();
     });
     return () => sub.subscription.unsubscribe();
   }, [router, queryClient]);

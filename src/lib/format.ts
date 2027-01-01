@@ -111,11 +111,20 @@ export function settingsToLevelRewards(
   return rewards;
 }
 
+export function normalizeBdPhone(raw: string): string {
+  const bn = "০১২৩৪৫৬৭৮৯";
+  let s = raw.replace(/[০-৯]/g, (d) => String(bn.indexOf(d))).replace(/[\s\-()]/g, "");
+  if (s.startsWith("+880")) s = "0" + s.slice(4);
+  else if (s.startsWith("8801")) s = "0" + s.slice(3);
+  return s;
+}
+
 export function toCsv(rows: Record<string, unknown>[]): string {
   if (rows.length === 0) return "";
   const headers = Object.keys(rows[0]!);
   const escape = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : String(v);
+    let s = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop Excel formula injection
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [headers.join(","), ...rows.map((r) => headers.map((h) => escape(r[h])).join(","))].join("\n");

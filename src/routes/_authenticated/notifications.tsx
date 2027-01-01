@@ -61,6 +61,9 @@ function NotificationsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="break-words font-display text-foreground">{n.title}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+                    {n.link && /^\/[a-z]/.test(n.link) && (
+                      <a href={n.link} className="mt-1 inline-flex min-h-11 items-center text-sm text-brand underline">বিস্তারিত দেখুন →</a>
+                    )}
                   </div>
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {dateTimeBn(n.created_at)}

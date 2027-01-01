@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { normalizeBdPhone } from "@/lib/format";
 
 type CartLine = { id: string; quantity: number };
 
@@ -141,7 +142,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       stats: {
         spent: orderList.filter((o) => o.status === "delivered").reduce((s, o) => s + Number(o.total), 0),
         openOrders: orderList.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length,
-        referralEarned: txList.filter((t) => t.kind === "referral").reduce((s, t) => s + Number(t.amount), 0),
+        referralEarned: txList.filter((t) => t.kind === "referral" || t.kind === "referral_reversal").reduce((s, t) => s + Number(t.amount), 0),
         cashback: txList.filter((t) => t.kind === "purchase_cashback").reduce((s, t) => s + Number(t.amount), 0),
         withdrawn: wdList.filter((w) => w.status === "approved").reduce((s, w) => s + Number(w.amount), 0),
         pendingWithdrawal: wdList.filter((w) => w.status === "pending").reduce((s, w) => s + Number(w.amount), 0),
@@ -288,7 +289,7 @@ export const placeOrder = createServerFn({ method: "POST" })
       idempotencyKey?: string;
     }) => {
       const name = data.name.trim();
-      const phone = data.phone.trim();
+      const phone = normalizeBdPhone(data.phone);
       const address = data.address.trim();
       if (name.length < 2 || name.length > 100) throw new Error("নাম সঠিকভাবে লিখুন");
       if (!/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)");
