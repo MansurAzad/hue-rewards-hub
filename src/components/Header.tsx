@@ -127,7 +127,7 @@ export function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-panel/90 shadow-[0_1px_8px_oklch(0.2_0.02_260/0.06)] backdrop-blur">
+    <header className="glass-header sticky top-0 z-50 border-b border-line shadow-[0_1px_8px_oklch(0.2_0.02_260/0.06)]">
       <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center gap-1.5 px-2.5 min-[400px]:gap-2 min-[400px]:px-3 sm:h-20 sm:gap-5 sm:px-5">
         <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label="Cartiva Mart — হোম">
           <img
@@ -224,9 +224,9 @@ export function Header() {
           <button
             aria-label="মেনু বন্ধ করুন"
             onClick={() => setMenuOpen(false)}
-            className="absolute inset-0 h-full w-full bg-black/50"
+            className="backdrop-in absolute inset-0 h-full w-full bg-black/50"
           />
-          <nav className="absolute right-0 top-0 flex h-dvh w-[88vw] max-w-sm flex-col overflow-y-auto overscroll-contain border-l border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <nav className="drawer-grow absolute right-0 top-0 flex h-dvh w-[88vw] max-w-sm flex-col overflow-y-auto overscroll-contain border-l border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
             <div className="sticky top-0 flex items-center justify-between border-b border-line bg-panel px-4 py-3">
 <Wordmark className="text-xl" />
               <button
