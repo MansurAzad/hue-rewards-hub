@@ -2199,6 +2199,7 @@ function Rules() {
 /* ---------------- Site settings ---------------- */
 
 const SITE_TOGGLES: { key: string; label: string; hint: string }[] = [
+  { key: "show_splash", label: "Splash / flash animation (পাতা-পাখি)", hint: "বন্ধ থাকলে website সরাসরি খুলবে; চালু করলে খোলার সময় animation দেখাবে" },
   { key: "show_hero", label: "হোমপেজের প্রথম section (হাতে পেয়ে টাকা)", hint: "বন্ধ থাকলে homepage-এ দেখাবে না" },
   { key: "show_featured", label: "ফিচার্ড পণ্যের section", hint: "homepage-এ ফিচার্ড পণ্য" },
   { key: "show_products", label: "সব পণ্যের section", hint: "homepage-এর মূল পণ্যের তালিকা" },

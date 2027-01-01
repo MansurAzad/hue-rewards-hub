@@ -199,6 +199,7 @@ export const checkReferralCode = createServerFn({ method: "POST" })
   });
 
 export const SITE_SETTING_DEFAULTS: Record<string, string> = {
+  show_splash: "0",
   show_hero: "0",
   hero_title: "পণ্য হাতে পেয়ে টাকা",
   hero_subtitle: "কার্ড লাগবে না — শুধু নাম, মোবাইল আর ঠিকানা।",

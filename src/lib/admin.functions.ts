@@ -1035,7 +1035,7 @@ export const sendNotification = createServerFn({ method: "POST" })
   });
 
 const SITE_SETTING_KEYS = [
-  "show_hero","hero_title","hero_subtitle","show_featured","featured_title",
+  "show_splash","show_hero","hero_title","hero_subtitle","show_featured","featured_title",
   "show_products","products_title","show_group_filter","show_footer",
   "show_benefits","show_how_order","show_faq","show_cta","coupons_enabled","registration_enabled","withdrawals_enabled","default_theme",
 ] as const;
