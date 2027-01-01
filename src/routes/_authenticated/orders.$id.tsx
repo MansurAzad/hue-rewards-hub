@@ -157,6 +157,7 @@ function OrderDetailPage() {
                   />
                   <button
                     onClick={async () => {
+                      if (!window.confirm("অর্ডারটি বাতিল করবেন?")) return;
                       setErr("");
                       try {
                         await cancel({ data: { id: order.id, reason } });

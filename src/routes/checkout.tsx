@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useSuspenseQuery, queryOptions, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Header, Footer } from "@/components/Header";
 import { useCart } from "@/lib/cart";
 import { useSession } from "@/lib/use-session";
-import { placeOrder, listAddresses, validateCoupon } from "@/lib/account.functions";
+import { placeOrder, listAddresses, validateCoupon, getDashboard } from "@/lib/account.functions";
 import { getPublicCommissionSettings, getSiteSettings } from "@/lib/shop.functions";
 import { taka, deliveryCharge, getSetting } from "@/lib/format";
 import { banglaError } from "@/lib/errors";
@@ -37,6 +37,13 @@ function Checkout() {
   const { data: site } = useQuery({ queryKey: ["site-settings"], queryFn: () => getSiteSettings(), staleTime: 0 });
   const submitOrder = useServerFn(placeOrder);
   const fetchAddresses = useServerFn(listAddresses);
+  const fetchDashboard = useServerFn(getDashboard);
+  const { data: dashboard } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => fetchDashboard(),
+    enabled: !!user,
+    staleTime: 0,
+  });
   const checkCoupon = useServerFn(validateCoupon);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -69,12 +76,36 @@ function Checkout() {
   // the cart/coupon changes, and after a successful order.
   const idempotencyKey = useRef<string>(crypto.randomUUID());
   const cartSignature = items.map((i) => `${i.id}:${i.quantity}`).join(",") + "|" + (coupon?.code ?? "");
+  const couponSubtotal = useRef<number | null>(null);
+  useEffect(() => {
+    if (coupon && couponSubtotal.current !== null && couponSubtotal.current !== subtotal) {
+      setCoupon(null);
+      setCouponErr("কার্ট বদলেছে — কুপন আবার প্রয়োগ করুন।");
+      couponSubtotal.current = null;
+    }
+  }, [subtotal, coupon]);
   const lastSignature = useRef(cartSignature);
   if (lastSignature.current !== cartSignature) {
     lastSignature.current = cartSignature;
     idempotencyKey.current = crypto.randomUUID();
   }
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ id: string; total: number } | null>(null);
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !user) return;
+    const saved = (addresses ?? [])[0];
+    if (saved) {
+      prefilled.current = true;
+      setName(saved.full_name);
+      setPhone(saved.phone);
+      setAddress(saved.address);
+      setInsideDhaka(saved.is_inside_dhaka);
+    } else if (dashboard?.profile) {
+      prefilled.current = true;
+      if (dashboard.profile.full_name) setName(dashboard.profile.full_name);
+      if (dashboard.profile.phone) setPhone(dashboard.profile.phone);
+    }
+  }, [user, addresses, dashboard]);
 
   const delivery = deliveryCharge(settings, subtotal, insideDhaka);
   const discount = coupon?.discount ?? 0;
@@ -98,6 +129,7 @@ function Checkout() {
     try {
       const res = await checkCoupon({ data: { code: couponInput, subtotal } });
       setCoupon({ code: res.code, discount: res.discount });
+      couponSubtotal.current = subtotal;
     } catch (e) {
       setCoupon(null);
       setCouponErr(banglaError(e, "কুপন প্রয়োগ করা যায়নি"));
@@ -124,9 +156,13 @@ function Checkout() {
       });
       idempotencyKey.current = crypto.randomUUID();
       clear();
-      await qc.invalidateQueries({ queryKey: ["dashboard"] });
-      await qc.invalidateQueries({ queryKey: ["notifications"] });
-      setDone(res.orderId);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["dashboard"], refetchType: "all" }),
+        qc.invalidateQueries({ queryKey: ["notifications"], refetchType: "all" }),
+        qc.invalidateQueries({ queryKey: ["products"], refetchType: "all" }),
+        qc.invalidateQueries({ queryKey: ["addresses"], refetchType: "all" }),
+      ]);
+      setDone({ id: res.orderId, total: res.total });
     } catch (err) {
       setError(banglaError(err, "অর্ডার করা যায়নি। আবার চেষ্টা করুন।"));
     } finally {
@@ -145,12 +181,19 @@ function Checkout() {
         {done ? (
           <div className="panel-card p-8 text-center">
             <p className="font-display text-2xl text-accent">অর্ডার সফল হয়েছে!</p>
+            <p className="mt-3 text-base text-foreground">
+              অর্ডার নম্বর: <span className="font-display font-bold tabular-nums">#{done.id.slice(0, 8).toUpperCase()}</span>
+            </p>
+            <p className="mt-1 text-base text-foreground">
+              মোট টাকা: <span className="font-display text-xl font-bold tabular-nums text-brand">{taka(done.total)}</span>
+              <span className="text-sm text-muted-foreground"> (ক্যাশ অন ডেলিভারি)</span>
+            </p>
             <p className="mt-2 text-sm text-muted-foreground">
               আমরা শীঘ্রই আপনাকে কল করব। পণ্য হাতে পেয়ে টাকা পরিশোধ করবেন।
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
-                onClick={() => navigate({ to: "/orders/$id", params: { id: done } })}
+                onClick={() => navigate({ to: "/orders/$id", params: { id: done.id } })}
                 className="clip-diag bg-brand px-5 py-2.5 font-display font-bold text-primary-foreground"
               >
                 অর্ডার ট্র্যাক করুন
@@ -321,8 +364,10 @@ function Checkout() {
                 </div>
                 {couponErr && <p className="text-xs text-destructive">{couponErr}</p>}
                 {coupon && (
-                  <p className="text-xs text-accent">
+                  <p className="flex items-center gap-2 text-xs text-accent">
                     কুপন {coupon.code} প্রয়োগ হয়েছে — {taka(coupon.discount)} ছাড়
+                    <button type="button" className="min-h-11 text-destructive underline"
+                      onClick={() => { setCoupon(null); couponSubtotal.current = null; }}>সরান</button>
                   </p>
                 )}
               </div>

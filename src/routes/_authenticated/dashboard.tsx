@@ -37,7 +37,8 @@ function Dashboard() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => fetchDashboard(),
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const [amount, setAmount] = useState("");

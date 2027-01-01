@@ -130,6 +130,7 @@ function AdminPanel() {
     queryKey: ["admin"],
     queryFn: () => fetchAdmin(),
     retry: 1,
+    refetchInterval: 30_000,
   });
 
   return (

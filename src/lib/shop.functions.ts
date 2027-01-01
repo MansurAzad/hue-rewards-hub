@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { normalizeBdPhone } from "@/lib/format";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { FALLBACK_SUPABASE_PUBLISHABLE_KEY, FALLBACK_SUPABASE_URL } from "@/integrations/supabase/public-config";
@@ -182,7 +183,7 @@ export const getPublicCommissionSettings = createServerFn({ method: "GET" }).han
 export const checkReferralCode = createServerFn({ method: "POST" })
   .inputValidator((data: { code: string }) => data)
   .handler(async ({ data }) => {
-    const code = data.code.trim();
+    const code = data.code.trim().toUpperCase();
     if (!code) return { known: true, valid: false };
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -284,9 +285,16 @@ export const signUpWithCaptcha = createServerFn({ method: "POST" })
       throw new Error("সঠিক ইমেইল ঠিকানা দিন");
     const password = data.password ?? "";
     if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
-    const phone = (data.phone ?? "").trim();
+    const phone = normalizeBdPhone(data.phone ?? "");
     if (!/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
-    const referralCode = (data.referralCode ?? "").trim().slice(0, 50);
+    const referralCode = (data.referralCode ?? "").trim().toUpperCase().slice(0, 50);
+    // Registration toggle must hold on the server too, not just hide a button.
+    {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: reg } = await supabaseAdmin
+        .from("site_settings").select("value").eq("key", "registration_enabled").maybeSingle();
+      if (reg?.value === "0") throw new Error("নতুন রেজিস্ট্রেশন এখন বন্ধ আছে");
+    }
 
     // Verify the captcha on the server. Bengali digits are accepted too.
     const { crypto, sign } = await captchaCrypto();

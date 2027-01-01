@@ -303,7 +303,7 @@ function AuthPage() {
 }
 
 function toBanglaDigits(n: number): string {
-  return String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+  return String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]!);
 }
 
 function Field({
