@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { useSession } from "@/lib/use-session";
 import { banglaError } from "@/lib/errors";
-import { checkReferralCode, getSiteSettings } from "@/lib/shop.functions";
+import { getCaptchaChallenge, getSiteSettings, signUpWithCaptcha } from "@/lib/shop.functions";
 import { useQuery } from "@tanstack/react-query";
 
 type Search = { ref?: string; redirect?: string; mode?: string };
@@ -37,7 +37,8 @@ function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useSession();
-  const verifyRef = useServerFn(checkReferralCode);
+  const fetchCaptcha = useServerFn(getCaptchaChallenge);
+  const doSignUp = useServerFn(signUpWithCaptcha);
   const [mode, setMode] = useState<Mode>(
     search.mode === "reset" || search.mode === "signup" || search.mode === "forgot"
       ? search.mode
@@ -54,6 +55,23 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  // Easy sum captcha instead of email verification (owner decision).
+  const [captcha, setCaptcha] = useState<{ a: number; b: number; token: string } | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+
+  async function loadCaptcha() {
+    setCaptchaAnswer("");
+    try {
+      setCaptcha(await fetchCaptcha());
+    } catch {
+      setCaptcha(null);
+    }
+  }
+
+  useEffect(() => {
+    if (mode === "signup" && !captcha) void loadCaptcha();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   // Password-recovery links land here with a recovery session. Switch to
   // the "set a new password" form instead of bouncing to the dashboard.
@@ -102,39 +120,42 @@ function AuthPage() {
       } else if (mode === "signup") {
         if (!/^01[3-9]\d{8}$/.test(phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
         if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
-        const code = refCode.trim();
-        if (code) {
-          // Never let a wrong referral code vanish silently: verify it,
-          // block signup on a known-wrong code, warn if it cannot be checked.
-          try {
-            const res = await verifyRef({ data: { code } });
-            if (res.known && !res.valid) {
-              throw new Error("রেফারেল কোডটি সঠিক নয়। কোডটি ঠিক করুন, অথবা কোড ছাড়া অ্যাকাউন্ট খুলতে ঘরটি খালি রাখুন।");
-            }
-            if (!res.known) {
-              setRefWarning("রেফারেল কোডটি এখন যাচাই করা যায়নি। কোড ভুল হলে রেফারেল বোনাস পাবেন না — কোডটি মিলিয়ে নিন।");
-            }
-          } catch (e2) {
-            if (e2 instanceof Error && /[\u0980-\u09FF]/.test(e2.message)) throw e2;
-            setRefWarning("রেফারেল কোডটি এখন যাচাই করা যায়নি। কোড ভুল হলে রেফারেল বোনাস পাবেন না — কোডটি মিলিয়ে নিন।");
-          }
+        if (!captcha) {
+          await loadCaptcha();
+          throw new Error("যাচাইয়ের প্রশ্নটি আসেনি। নতুন প্রশ্ন নিয়ে উত্তর দিন।");
         }
-        const { data, error: err } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            emailRedirectTo: window.location.origin,
-            data: { full_name: fullName.trim(), phone: phone.trim(), referral_code: code },
+        if (!captchaAnswer.trim()) throw new Error("যোগফলের উত্তরটি লিখুন");
+        // Server checks the captcha, referral code and duplicate email,
+        // then creates the account already confirmed — no email
+        // verification link to wait for. Sign in right away.
+        await doSignUp({
+          data: {
+            fullName: fullName.trim(),
+            email: email.trim(),
+            password,
+            phone: phone.trim(),
+            referralCode: refCode.trim(),
+            captchaToken: captcha.token,
+            captchaAnswer: captchaAnswer.trim(),
           },
         });
-        if (err) throw err;
-        if (!data.session) setInfo("রেজিস্ট্রেশন সফল! ইমেইলে পাঠানো লিংকে ক্লিক করে অ্যাকাউন্ট নিশ্চিত করুন।");
+        const { error: loginErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (loginErr) {
+          setInfo("অ্যাকাউন্ট তৈরি হয়েছে! এখন লগইন করুন।");
+          switchMode("login");
+        } else {
+          setInfo("অ্যাকাউন্ট তৈরি হয়েছে! ড্যাশবোর্ডে যাচ্ছেন...");
+        }
       } else {
         const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (err) throw err;
       }
     } catch (err) {
       setError(banglaError(err));
+      if (mode === "signup") void loadCaptcha();
     } finally {
       setBusy(false);
     }
@@ -156,7 +177,7 @@ function AuthPage() {
             {mode === "forgot"
               ? "আপনার ইমেইল দিন, পাসওয়ার্ড বদলানোর লিংক পাঠানো হবে।"
               : mode === "reset"
-                ? "নতুন পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর)।"
+                ? "নতুন পাসওয়ার্ড দিন (কমপক্ষে ৮ অক্ষর)।"
                 : "প্রথম পণ্য ডেলিভারি হলেই আপনার অ্যাকাউন্ট অ্যাক্টিভ হবে।"}
           </p>
 
@@ -208,6 +229,37 @@ function AuthPage() {
               />
             )}
 
+            {mode === "signup" && (
+              <div>
+                <label htmlFor="captcha-answer" className="mb-1 block text-xs uppercase text-muted-foreground">
+                  সহজ যাচাই{captcha ? `: ${toBanglaDigits(captcha.a)} + ${toBanglaDigits(captcha.b)} = কত?` : ""}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="captcha-answer"
+                    name="captcha-answer"
+                    value={captchaAnswer}
+                    onChange={(e) => setCaptchaAnswer(e.target.value)}
+                    placeholder="যোগফল লিখুন"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    required
+                    className="min-h-11 w-full border border-line bg-ink px-3 py-2.5 text-base text-foreground outline-none focus:border-brand"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void loadCaptcha()}
+                    className="min-h-11 shrink-0 border border-line px-3 text-sm text-brand"
+                  >
+                    নতুন প্রশ্ন
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  ইমেইল যাচাই লাগবে না — এই ছোট যোগফলটাই যথেষ্ট।
+                </p>
+              </div>
+            )}
+
             {error && <p className="border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
             {info && <p className="border border-line bg-ink p-2 text-sm text-accent">{info}</p>}
 
@@ -248,6 +300,10 @@ function AuthPage() {
       </main>
     </div>
   );
+}
+
+function toBanglaDigits(n: number): string {
+  return String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
 }
 
 function Field({
