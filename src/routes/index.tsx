@@ -181,13 +181,16 @@ function Index() {
           </div>
 
           <div className="panel-card grid gap-3 p-4 sm:grid-cols-2 md:grid-cols-4">
+            <div className="search-expand relative w-[72%] min-w-0 focus-within:w-full md:col-span-2">
+            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">⌕</span>
             <input
               aria-label="পণ্য খুঁজুন"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="পণ্য খুঁজুন..."
-              className="min-h-11 w-full min-w-0 border border-line bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-brand md:col-span-2"
+              className="min-h-11 w-full min-w-0 rounded-full border border-line bg-background py-2.5 pl-9 pr-3 text-sm text-foreground outline-none focus:border-brand"
             />
+            </div>
             <select
               aria-label="সাজান"
               value={sort}

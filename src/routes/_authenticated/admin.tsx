@@ -3829,12 +3829,18 @@ function SiteSettings() {
                 <span className="block text-sm text-foreground">{t.label}</span>
                 <span className="block text-xs text-muted-foreground">{t.hint}</span>
               </span>
-              <input
-                type="checkbox"
-                className="h-6 w-6 shrink-0"
-                checked={values[t.key] === "1"}
-                onChange={(e) => setForm({ ...values, [t.key]: e.target.checked ? "1" : "0" })}
-              />
+              <span className="relative shrink-0">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label={t.label}
+                  className="peer sr-only"
+                  checked={values[t.key] === "1"}
+                  onChange={(e) => setForm({ ...values, [t.key]: e.target.checked ? "1" : "0" })}
+                />
+                <span aria-hidden="true" className="toggle-track block h-8 w-14 rounded-full bg-muted peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand" />
+                <span aria-hidden="true" style={{ "--knob-x": values[t.key] === "1" ? "1.5rem" : "0rem" } as React.CSSProperties} className="toggle-knob pointer-events-none absolute left-1 top-1 block h-6 w-6 rounded-full bg-white shadow" />
+              </span>
             </label>
           ))}
         </div>
