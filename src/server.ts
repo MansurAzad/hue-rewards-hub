@@ -162,6 +162,17 @@ export default {
       // 60s fresh + stale-while-revalidate keeps stock/settings near-live;
       // order placement still checks stock atomically in the database.
       const path = new URL(request.url).pathname;
+      // The auth page must never be served from a stale cache: an old
+      // signup form (pre-captcha) kept open in a phone tab submitted to
+      // the disabled direct-signup path and showed "registration closed"
+      // (2027-01-01). no-store forces a fresh form on every visit.
+      if (request.method === "GET" && path === "/auth") {
+        const headers = new Headers(out.headers);
+        headers.set("cache-control", "no-store");
+        headers.set("cdn-cache-control", "no-store");
+        headers.set("vercel-cdn-cache-control", "no-store");
+        return new Response(out.body, { status: out.status, headers });
+      }
       if (
         request.method === "GET" &&
         out.status === 200 &&

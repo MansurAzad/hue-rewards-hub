@@ -148,7 +148,7 @@ function ProfilePage() {
                   <p className="font-display text-xl text-foreground">{profile?.full_name || "নামহীন"}</p>
                   <p className="text-sm text-muted-foreground">{profile?.email}</p>
                   <p className="text-xs text-muted-foreground">
-                    রেফারেল কোড: <span className="min-h-11 px-2 text-brand">{profile?.referral_code}</span> · ওয়ালেট:{" "}
+                    Username: <span className="font-bold text-brand">@{profile?.username}</span> · আমার User ID / রেফারেল ID: <span className="min-h-11 px-2 font-bold tracking-widest text-brand">{profile?.referral_code}</span> · ওয়ালেট:{" "}
                     <span className="text-accent">{taka(profile?.wallet_balance)}</span>
                   </p>
                 </div>

@@ -474,6 +474,7 @@ export type Database = {
           phone: string
           referral_code: string
           referred_by: string | null
+          username: string | null
           wallet_balance: number
         }
         ComputedFields: never
@@ -487,6 +488,7 @@ export type Database = {
           phone?: string
           referral_code: string
           referred_by?: string | null
+          username?: string | null
           wallet_balance?: number
         }
         Update: {
@@ -499,6 +501,7 @@ export type Database = {
           phone?: string
           referral_code?: string
           referred_by?: string | null
+          username?: string | null
           wallet_balance?: number
         }
         Relationships: [

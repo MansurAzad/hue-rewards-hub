@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { useSession } from "@/lib/use-session";
 import { banglaError } from "@/lib/errors";
-import { getCaptchaChallenge, getSiteSettings, signUpWithCaptcha } from "@/lib/shop.functions";
+import { checkReferralCode, checkUsername, getCaptchaChallenge, getSiteSettings, resolveLoginEmail, signUpWithCaptcha } from "@/lib/shop.functions";
 import { useQuery } from "@tanstack/react-query";
 
 type Search = { ref?: string; redirect?: string; mode?: string };
@@ -39,6 +39,14 @@ function AuthPage() {
   const { user } = useSession();
   const fetchCaptcha = useServerFn(getCaptchaChallenge);
   const doSignUp = useServerFn(signUpWithCaptcha);
+  const checkRef = useServerFn(checkReferralCode);
+  const checkUser = useServerFn(checkUsername);
+  const resolveLogin = useServerFn(resolveLoginEmail);
+  const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState("");
+  const [refStatus, setRefStatus] = useState("");
+  const [newUserId, setNewUserId] = useState("");
+  const [idCopied, setIdCopied] = useState(false);
   const [mode, setMode] = useState<Mode>(
     search.mode === "reset" || search.mode === "signup" || search.mode === "forgot"
       ? search.mode
@@ -73,6 +81,36 @@ function AuthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
+  useEffect(() => {
+    const u = username.trim().toLowerCase();
+    if (mode !== "signup" || !u) { setUsernameStatus(""); return; }
+    if (!/^[a-z0-9_]{3,20}$/.test(u)) { setUsernameStatus("✗ শুধু ছোট হাতের অক্ষর, সংখ্যা ও _ , ৩–২০ অক্ষর।"); return; }
+    const t = setTimeout(() => {
+      void checkUser({ data: { username: u } }).then((r) => {
+        if (!r.known) setUsernameStatus("");
+        else setUsernameStatus(r.taken ? "✗ এই Username আগেই নেওয়া হয়েছে।" : "✓ এই Username পাওয়া যাচ্ছে।");
+      }).catch(() => setUsernameStatus(""));
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username, mode]);
+
+  // Live referral ID check: tell the customer whose team they join,
+  // or warn in Bangla before they submit a wrong code.
+  useEffect(() => {
+    const code = refCode.trim();
+    if (mode !== "signup" || !code) { setRefStatus(""); return; }
+    const t = setTimeout(() => {
+      void checkRef({ data: { code } }).then((r) => {
+        if (!r.known) setRefStatus("");
+        else if (r.valid) setRefStatus(`✓ সঠিক রেফারেল ID${r.referrerName ? ` — ${r.referrerName}-এর টিমে যুক্ত হবেন` : ""}।`);
+        else setRefStatus("✗ এই রেফারেল ID পাওয়া যায়নি। ঠিক করুন, অথবা ঘরটি খালি রাখুন।");
+      }).catch(() => setRefStatus(""));
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refCode, mode]);
+
   // Password-recovery links land here with a recovery session. Switch to
   // the "set a new password" form instead of bouncing to the dashboard.
   useEffect(() => {
@@ -86,10 +124,10 @@ function AuthPage() {
   }, []);
 
   useEffect(() => {
-    if (user && mode !== "reset") {
+    if (user && mode !== "reset" && !newUserId) {
       navigate({ to: search.redirect === "checkout" ? "/checkout" : "/dashboard", replace: true });
     }
-  }, [user, navigate, search.redirect, mode]);
+  }, [user, navigate, search.redirect, mode, newUserId]);
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -118,6 +156,8 @@ function AuthPage() {
         setInfo("পাসওয়ার্ড বদলানো হয়েছে। এখন ড্যাশবোর্ডে যাচ্ছেন...");
         setTimeout(() => navigate({ to: "/dashboard", replace: true }), 800);
       } else if (mode === "signup") {
+        if (!/^[a-z0-9_]{3,20}$/.test(username.trim().toLowerCase()))
+          throw new Error("Username শুধু ছোট হাতের অক্ষর, সংখ্যা ও _ দিয়ে ৩–২০ অক্ষরের হবে");
         if (!/^01[3-9]\d{8}$/.test(phone.trim())) throw new Error("সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)");
         if (password.length < 8) throw new Error("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে");
         if (!captcha) {
@@ -130,6 +170,7 @@ function AuthPage() {
         // verification link to wait for. Sign in right away.
         await doSignUp({
           data: {
+            username: username.trim().toLowerCase(),
             fullName: fullName.trim(),
             email: email.trim(),
             password,
@@ -147,10 +188,20 @@ function AuthPage() {
           setInfo("অ্যাকাউন্ট তৈরি হয়েছে! এখন লগইন করুন।");
           switchMode("login");
         } else {
-          setInfo("অ্যাকাউন্ট তৈরি হয়েছে! ড্যাশবোর্ডে যাচ্ছেন...");
+          // Show the new customer their own User ID (referral code)
+          // clearly before entering the dashboard.
+          const { data: me } = await supabase.auth.getUser();
+          const { data: prof } = me?.user
+            ? await supabase.from("profiles").select("referral_code").eq("id", me.user.id).maybeSingle()
+            : { data: null };
+          if (prof?.referral_code) setNewUserId(prof.referral_code);
+          setInfo("অ্যাকাউন্ট তৈরি হয়েছে!");
         }
       } else {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const loginId = email.trim();
+        const resolved = loginId.includes("@") ? loginId : (await resolveLogin({ data: { login: loginId } })).email;
+        if (!resolved) throw new Error("এই Username পাওয়া যায়নি। ঠিক করে আবার চেষ্টা করুন।");
+        const { error: err } = await supabase.auth.signInWithPassword({ email: resolved, password });
         if (err) throw err;
       }
     } catch (err) {
@@ -184,6 +235,11 @@ function AuthPage() {
           <form onSubmit={submit} className="mt-5 space-y-4">
             {mode === "signup" && (
               <>
+                <div>
+                  <Field id="username" label="Username" value={username} onChange={(v) => setUsername(v.toLowerCase())} placeholder="যেমন: nazim123" autoComplete="username" required />
+                  <p className="mt-1 text-xs text-muted-foreground">ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও _ দিয়ে ৩–২০ অক্ষর। Login-এ email-এর বদলে এই Username দিয়েও ঢুকতে পারবেন।</p>
+                  {usernameStatus && <p className={`mt-1 border p-2 text-sm ${usernameStatus.startsWith("✓") ? "border-accent/40 bg-accent/10 text-accent" : "border-destructive/40 bg-destructive/10 text-destructive"}`}>{usernameStatus}</p>}
+                </div>
                 <Field id="full-name" label="পুরো নাম" value={fullName} onChange={setFullName} autoComplete="name" required />
                 <Field
                   id="phone"
@@ -197,19 +253,20 @@ function AuthPage() {
                 />
                 <Field
                   id="referral-code"
-                  label="রেফারেল কোড (থাকলে)"
+                  label="রেফারেন্স / রেফারেল ID (থাকলে)"
                   value={refCode}
                   onChange={setRefCode}
                   autoComplete="off"
                 />
+                {refStatus && <p className={`border p-2 text-sm ${refStatus.startsWith("✓") ? "border-accent/40 bg-accent/10 text-accent" : "border-destructive/40 bg-destructive/10 text-destructive"}`}>{refStatus}</p>}
                 {refWarning && <p className="border border-accent/40 bg-accent/10 p-2 text-sm text-accent">{refWarning}</p>}
               </>
             )}
             {mode !== "reset" && (
               <Field
                 id="email"
-                label="ইমেইল"
-                type="email"
+                label={mode === "login" ? "ইমেইল বা Username" : "ইমেইল"}
+                type={mode === "login" ? "text" : "email"}
                 value={email}
                 onChange={setEmail}
                 autoComplete="email"
@@ -263,6 +320,21 @@ function AuthPage() {
             {error && <p className="border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
             {info && <p className="border border-line bg-ink p-2 text-sm text-accent">{info}</p>}
 
+            {newUserId && (
+              <div className="border border-accent/50 bg-accent/10 p-3 text-center">
+                <p className="text-sm text-muted-foreground">আপনার User ID (রেফারেল ID)</p>
+                <p className="font-display text-3xl font-bold tracking-widest text-brand">{newUserId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">এই ID দিয়ে অন্যরা আপনার টিমে যুক্ত হতে পারবে।</p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(newUserId); setIdCopied(true); } catch { setIdCopied(false); } }} className="min-h-11 flex-1 border border-line px-3 text-sm text-brand">
+                    {idCopied ? "✓ কপি হয়েছে" : "ID কপি করুন"}
+                  </button>
+                  <button type="button" onClick={() => navigate({ to: "/dashboard", replace: true })} className="btn-primary min-h-11 flex-1 px-3 text-sm">
+                    ড্যাশবোর্ডে যান
+                  </button>
+                </div>
+              </div>
+            )}
             <button
               type="submit"
               disabled={busy}
