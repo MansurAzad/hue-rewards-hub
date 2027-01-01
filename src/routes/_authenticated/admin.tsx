@@ -39,6 +39,28 @@ import {
   saveSiteSettings,
   getBackupData,
   getReconcileReport,
+  createManualOrder,
+  updateOrderInfo,
+  setOrderItems,
+  deleteOrderAdmin,
+  updateHistoryNote,
+  deleteHistoryEntry,
+  updateUserProfile,
+  deleteUserAdmin,
+  saveAddressAdmin,
+  deleteAddressAdmin,
+  deleteWishlistAdmin,
+  updateWalletTxNote,
+  voidWalletTx,
+  createWithdrawalAdmin,
+  updateWithdrawalAdmin,
+  deleteWithdrawalAdmin,
+  updateNotification,
+  deleteNotification,
+  saveReviewAdmin,
+  deleteReviewAdmin,
+  resetCommissionSettings,
+  resetSiteSettings,
 } from "@/lib/admin.functions";
 import { getSiteSettings } from "@/lib/shop.functions";
 import {
@@ -72,6 +94,8 @@ const TABS = [
   ["coupons", "কুপন"],
   ["users", "ইউজার"],
   ["withdrawals", "উত্তোলন"],
+  ["transactions", "লেনদেন"],
+  ["reviews", "রিভিউ"],
   ["reports", "রিপোর্ট"],
   ["notify", "নোটিফিকেশন"],
   ["rules", "রেফারেল নিয়ম"],
@@ -163,6 +187,8 @@ function AdminPanel() {
             {tab === "coupons" && <Coupons data={data} />}
             {tab === "users" && <Users data={data} />}
             {tab === "withdrawals" && <Withdrawals data={data} />}
+            {tab === "transactions" && <Transactions data={data} />}
+            {tab === "reviews" && <Reviews data={data} />}
             {tab === "reports" && <Reports data={data} />}
             {tab === "notify" && <Notify data={data} />}
           </>
@@ -211,6 +237,20 @@ function CsvButton({ rows, filename }: { rows: Record<string, unknown>[]; filena
 
 const inputCls =
   "min-h-11 w-full min-w-0 rounded-lg border border-line bg-ink px-3 py-2 text-sm text-foreground outline-none focus:border-brand";
+const smallBtn =
+  "min-h-11 shrink-0 rounded-lg border border-line px-3 py-1 text-sm text-foreground disabled:opacity-40";
+const dangerBtn =
+  "min-h-11 shrink-0 rounded-lg border border-destructive/60 px-3 py-1 text-sm text-destructive disabled:opacity-40";
+const primaryBtn =
+  "min-h-11 w-full rounded-xl border border-brand bg-brand px-4 py-2 font-display text-sm uppercase text-primary-foreground disabled:opacity-40 sm:w-auto";
+
+const TX_KIND_BN: Record<string, string> = {
+  referral: "কমিশন",
+  purchase_cashback: "ক্যাশব্যাক",
+  reversal: "কমিশন ফেরত",
+  withdrawal: "উত্তোলন",
+  adjustment: "ম্যানুয়াল সমন্বয়",
+};
 
 // Bangla confirmation before destructive / money actions, so a stray tap
 // cannot deliver/cancel an order, pay a withdrawal or change a wallet.
@@ -357,6 +397,176 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
 
 /* ---------------- Orders ---------------- */
 
+
+function ManualOrderForm({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
+  const create = useServerFn(createManualOrder);
+  const [open, setOpen] = useState(false);
+  const [userId, setUserId] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [note, setNote] = useState("");
+  const [insideDhaka, setInsideDhaka] = useState(true);
+  const [delivery, setDelivery] = useState("");
+  const [rows, setRows] = useState<{ productId: string; quantity: string }[]>([
+    { productId: "", quantity: "1" },
+  ]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+
+  const subtotal = rows.reduce((sum, r) => {
+    const prod = data.products.find((x) => x.id === r.productId);
+    return sum + (prod ? Number(prod.price) * (Number(r.quantity) || 0) : 0);
+  }, 0);
+
+  return (
+    <div className="mb-4">
+      <button onClick={() => setOpen(!open)} className={primaryBtn}>
+        {open ? "ফর্ম বন্ধ করুন" : "+ ম্যানুয়াল অর্ডার তৈরি"}
+      </button>
+      {ok && <p className="mt-2 text-sm text-accent">{ok}</p>}
+      {open && (
+        <div className="mt-3 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="text-sm text-muted-foreground">
+            ফোনে/সরাসরি পাওয়া অর্ডার এখানে তুলুন। স্টক সঙ্গে সঙ্গে কমবে, মোট সার্ভারে হিসাব হবে।
+            ক্রেতার অ্যাকাউন্ট না থাকলে আগে ইউজার tab থেকে ইউজার তৈরি করুন।
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm text-muted-foreground">
+              ইউজার *
+              <select
+                className={`${inputCls} mt-1`}
+                value={userId}
+                onChange={(e) => {
+                  setUserId(e.target.value);
+                  const u = data.users.find((x) => x.id === e.target.value);
+                  if (u) {
+                    setName(u.full_name);
+                    setPhone(u.phone);
+                  }
+                }}
+              >
+                <option value="">ইউজার বেছে নিন</option>
+                {data.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.full_name || "নামহীন"} · {u.phone} · {u.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-muted-foreground">
+              ক্রেতার নাম *
+              <input className={`${inputCls} mt-1`} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="text-sm text-muted-foreground">
+              মোবাইল *
+              <input className={`${inputCls} mt-1`} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01XXXXXXXXX" />
+            </label>
+            <label className="text-sm text-muted-foreground">
+              ডেলিভারি চার্জ (খালি রাখলে নিয়ম অনুযায়ী)
+              <input className={`${inputCls} mt-1`} value={delivery} onChange={(e) => setDelivery(e.target.value)} placeholder="যেমন ৬০" inputMode="decimal" />
+            </label>
+          </div>
+          <label className="block text-sm text-muted-foreground">
+            ঠিকানা *
+            <textarea className={`${inputCls} mt-1`} rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
+          </label>
+          <label className="block text-sm text-muted-foreground">
+            নোট (ঐচ্ছিক)
+            <input className={`${inputCls} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" className="h-5 w-5 shrink-0" checked={insideDhaka} onChange={(e) => setInsideDhaka(e.target.checked)} />
+            ঢাকার ভেতরে ডেলিভারি
+          </label>
+          <div className="space-y-2">
+            <p className="font-display text-xs uppercase text-muted-foreground">পণ্য *</p>
+            {rows.map((r, i) => (
+              <div key={i} className="grid grid-cols-[1fr_5rem_auto] items-center gap-2">
+                <select
+                  className={inputCls}
+                  value={r.productId}
+                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, productId: e.target.value } : x)))}
+                >
+                  <option value="">পণ্য বেছে নিন</option>
+                  {data.products.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name} — {taka(prod.price)} (স্টক {prod.stock}){prod.is_active ? "" : " · নিষ্ক্রিয়"}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={inputCls}
+                  value={r.quantity}
+                  inputMode="numeric"
+                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
+                  aria-label="পরিমাণ"
+                />
+                <button
+                  className={dangerBtn}
+                  disabled={rows.length === 1}
+                  onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                >
+                  বাদ
+                </button>
+              </div>
+            ))}
+            <button className={smallBtn} onClick={() => setRows([...rows, { productId: "", quantity: "1" }])}>
+              + আরেকটি পণ্য
+            </button>
+            <p className="text-sm text-muted-foreground">
+              পণ্যমূল্য: <span className="font-display text-brand">{taka(subtotal)}</span>
+              {delivery !== "" && <> · ডেলিভারিসহ মোট: <span className="font-display text-brand">{taka(subtotal + (Number(delivery) || 0))}</span></>}
+            </p>
+          </div>
+          {err && <p className="text-sm text-destructive">{err}</p>}
+          <button
+            disabled={busy}
+            className={primaryBtn}
+            onClick={async () => {
+              if (!confirmBn(`${name || "ক্রেতা"}-এর জন্য ${taka(subtotal)} পণ্যমূল্যের ম্যানুয়াল অর্ডার তৈরি করবেন?\nস্টক সঙ্গে সঙ্গে কমে যাবে।`)) return;
+              setBusy(true);
+              setErr("");
+              setOk("");
+              try {
+                const res = await create({
+                  data: {
+                    userId,
+                    customerName: name,
+                    phone,
+                    address,
+                    note,
+                    insideDhaka,
+                    deliveryCharge: delivery === "" ? null : Number(delivery),
+                    items: rows
+                      .filter((r) => r.productId)
+                      .map((r) => ({ id: r.productId, quantity: Number(r.quantity) || 0 })),
+                  },
+                });
+                setOk(`ম্যানুয়াল অর্ডার তৈরি হয়েছে — মোট ${taka(res.total)}।`);
+                setOpen(false);
+                setRows([{ productId: "", quantity: "1" }]);
+                setAddress("");
+                setNote("");
+                setDelivery("");
+                await qc.invalidateQueries({ queryKey: ["admin"] });
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "অর্ডার তৈরি করা যায়নি");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "তৈরি হচ্ছে..." : "অর্ডার তৈরি করুন"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Orders({ data }: { data: AdminData }) {
   const qc = useQueryClient();
   const setStatus = useServerFn(updateOrderStatus);
@@ -425,6 +635,7 @@ function Orders({ data }: { data: AdminData }) {
         />
       }
     >
+      <ManualOrderForm data={data} />
       <div className="mb-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
         <input
           value={q}
@@ -630,6 +841,18 @@ function Orders({ data }: { data: AdminData }) {
                     </div>
                   </div>
                 )}
+                {detail && (
+                  <OrderCrud
+                    key={detail.order.id + detail.order.updated_at}
+                    detail={detail}
+                    data={data}
+                    reload={() => loadDetail(o.id)}
+                    onDeleted={() => {
+                      setOpenId(null);
+                      setDetail(null);
+                    }}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -658,6 +881,296 @@ function Orders({ data }: { data: AdminData }) {
         </div>
       )}
     </Section>
+  );
+}
+
+
+type OrderDetail = Awaited<ReturnType<typeof getAdminOrderDetail>>;
+
+function OrderCrud({
+  detail,
+  data,
+  reload,
+  onDeleted,
+}: {
+  detail: OrderDetail;
+  data: AdminData;
+  reload: () => Promise<void>;
+  onDeleted: () => void;
+}) {
+  const qc = useQueryClient();
+  const saveInfo = useServerFn(updateOrderInfo);
+  const saveItems = useServerFn(setOrderItems);
+  const deleteOrder = useServerFn(deleteOrderAdmin);
+  const saveHist = useServerFn(updateHistoryNote);
+  const deleteHist = useServerFn(deleteHistoryEntry);
+  const o = detail.order;
+  const [name, setName] = useState(o.customer_name);
+  const [phone, setPhone] = useState(o.phone);
+  const [address, setAddress] = useState(o.address);
+  const [note, setNote] = useState(o.note);
+  const [insideDhaka, setInsideDhaka] = useState(o.is_inside_dhaka);
+  const [delivery, setDelivery] = useState(String(o.delivery_charge));
+  const [rows, setRows] = useState(
+    detail.items.map((it) => ({
+      productId: it.product_id ?? "",
+      quantity: String(it.quantity),
+      unitPrice: String(it.unit_price),
+    })),
+  );
+  const [histId, setHistId] = useState("");
+  const [histNote, setHistNote] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+  const itemsEditable = o.status === "pending" || o.status === "confirmed";
+  const itemsSubtotal = rows.reduce(
+    (sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0),
+    0,
+  );
+
+  async function run(key: string, fn: () => Promise<unknown>, okMsg: string) {
+    setBusy(key);
+    setErr("");
+    setOk("");
+    try {
+      await fn();
+      setOk(okMsg);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+      await reload();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "কাজটি করা যায়নি");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-4 border-t border-line pt-4">
+      <p className="font-display text-xs uppercase text-muted-foreground">অর্ডার edit / মুছুন</p>
+      {err && <p className="text-sm text-destructive">{err}</p>}
+      {ok && <p className="text-sm text-accent">{ok}</p>}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm text-muted-foreground">
+          ক্রেতার নাম
+          <input className={`${inputCls} mt-1`} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="text-sm text-muted-foreground">
+          মোবাইল
+          <input className={`${inputCls} mt-1`} value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label className="text-sm text-muted-foreground sm:col-span-2">
+          ঠিকানা
+          <textarea className={`${inputCls} mt-1`} rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        <label className="text-sm text-muted-foreground">
+          নোট
+          <input className={`${inputCls} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <label className="text-sm text-muted-foreground">
+          ডেলিভারি চার্জ (৳)
+          <input className={`${inputCls} mt-1`} value={delivery} inputMode="decimal" onChange={(e) => setDelivery(e.target.value)} />
+        </label>
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+        <input type="checkbox" className="h-5 w-5 shrink-0" checked={insideDhaka} onChange={(e) => setInsideDhaka(e.target.checked)} />
+        ঢাকার ভেতরে ডেলিভারি
+      </label>
+      <button
+        disabled={busy !== ""}
+        className={smallBtn}
+        onClick={() =>
+          run(
+            "info",
+            () =>
+              saveInfo({
+                data: {
+                  orderId: o.id,
+                  customerName: name,
+                  phone,
+                  address,
+                  note,
+                  insideDhaka,
+                  deliveryCharge: Number(delivery),
+                },
+              }),
+            "অর্ডারের তথ্য সংরক্ষণ হয়েছে।",
+          )
+        }
+      >
+        {busy === "info" ? "সেভ হচ্ছে..." : "তথ্য সেভ করুন"}
+      </button>
+      {(o.status === "delivered" || o.status === "cancelled") && (
+        <p className="text-xs text-muted-foreground">
+          ডেলিভারি/বাতিল অর্ডারে নাম-ঠিকানা-নোট বদলানো যাবে, কিন্তু ডেলিভারি চার্জ বদলানো যাবে না (হিসাব ভেঙে যাবে)।
+        </p>
+      )}
+
+      <div className="space-y-2">
+        <p className="font-display text-xs uppercase text-muted-foreground">পণ্য edit (যোগ / বাদ / পরিমাণ / দাম)</p>
+        {!itemsEditable ? (
+          <p className="text-sm text-muted-foreground">
+            এই অর্ডারের পণ্য এখন বদলানো যাবে না — শুধু পেন্ডিং/কনফার্ম অর্ডারে পণ্য edit করা যায়, নইলে স্টক ও কমিশনের হিসাব ভেঙে যাবে।
+          </p>
+        ) : (
+          <>
+            {rows.map((r, i) => (
+              <div key={i} className="grid grid-cols-[1fr_4.5rem_6rem_auto] items-center gap-2">
+                <select
+                  className={inputCls}
+                  value={r.productId}
+                  onChange={(e) => {
+                    const prod = data.products.find((x) => x.id === e.target.value);
+                    setRows(
+                      rows.map((x, j) =>
+                        j === i
+                          ? { ...x, productId: e.target.value, unitPrice: prod ? String(prod.price) : x.unitPrice }
+                          : x,
+                      ),
+                    );
+                  }}
+                >
+                  <option value="">পণ্য বেছে নিন</option>
+                  {data.products.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name} (স্টক {prod.stock})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={inputCls}
+                  value={r.quantity}
+                  inputMode="numeric"
+                  aria-label="পরিমাণ"
+                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
+                />
+                <input
+                  className={inputCls}
+                  value={r.unitPrice}
+                  inputMode="decimal"
+                  aria-label="একক দাম"
+                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, unitPrice: e.target.value } : x)))}
+                />
+                <button className={dangerBtn} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                  বাদ
+                </button>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                className={smallBtn}
+                onClick={() => setRows([...rows, { productId: "", quantity: "1", unitPrice: "" }])}
+              >
+                + পণ্য যোগ
+              </button>
+              <span className="text-sm text-muted-foreground">
+                নতুন পণ্যমূল্য: <span className="font-display text-brand">{taka(itemsSubtotal)}</span>
+              </span>
+              <button
+                disabled={busy !== ""}
+                className={smallBtn}
+                onClick={() => {
+                  if (!confirmBn("অর্ডারের পণ্য বদলাবেন?\nস্টক ও মোট হিসাব সঙ্গে সঙ্গে মিলিয়ে দেওয়া হবে।")) return;
+                  run(
+                    "items",
+                    () =>
+                      saveItems({
+                        data: {
+                          orderId: o.id,
+                          items: rows
+                            .filter((r) => r.productId)
+                            .map((r) => ({
+                              productId: r.productId,
+                              quantity: Number(r.quantity) || 0,
+                              unitPrice: Number(r.unitPrice) || 0,
+                            })),
+                        },
+                      }),
+                    "পণ্য সংরক্ষণ হয়েছে — স্টক ও মোট মিলিয়ে দেওয়া হয়েছে।",
+                  );
+                }}
+              >
+                {busy === "items" ? "সেভ হচ্ছে..." : "পণ্য সেভ করুন"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <p className="font-display text-xs uppercase text-muted-foreground">স্ট্যাটাস হিস্ট্রির নোট edit / মুছুন</p>
+        <p className="text-xs text-muted-foreground">
+          শুধু নোটের লেখা বদলানো/মোছা যাবে — স্ট্যাটাস, সময় ও কে বদলেছেন তা audit হিসেবে থাকবে।
+        </p>
+        {detail.history.map((h) => (
+          <div key={h.id} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={statusTone(h.status)}>{ORDER_STATUS_BN[h.status] ?? h.status}</span>
+            <span className="text-muted-foreground">{dateTimeBn(h.created_at)}</span>
+            {histId === h.id ? (
+              <>
+                <input className={`${inputCls} min-w-0 flex-1`} value={histNote} onChange={(e) => setHistNote(e.target.value)} />
+                <button
+                  disabled={busy !== ""}
+                  className={smallBtn}
+                  onClick={() =>
+                    run("hist", () => saveHist({ data: { id: h.id, note: histNote } }), "নোট সংরক্ষণ হয়েছে।").then(
+                      () => setHistId(""),
+                    )
+                  }
+                >
+                  সেভ
+                </button>
+                <button className={smallBtn} onClick={() => setHistId("")}>
+                  বাতিল
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 break-words text-muted-foreground">{h.note || "(নোট নেই)"}</span>
+                <button
+                  className={smallBtn}
+                  onClick={() => {
+                    setHistId(h.id);
+                    setHistNote(h.note);
+                  }}
+                >
+                  নোট edit
+                </button>
+                <button
+                  disabled={busy !== ""}
+                  className={dangerBtn}
+                  onClick={() => {
+                    if (!confirmBn("এই হিস্ট্রি এন্ট্রিটি মুছে ফেলবেন?")) return;
+                    run("hist", () => deleteHist({ data: { id: h.id } }), "হিস্ট্রি এন্ট্রি মোছা হয়েছে।");
+                  }}
+                >
+                  মুছুন
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {o.status === "cancelled" && (
+        <div className="rounded-xl border border-destructive/50 p-3.5">
+          <p className="text-sm text-muted-foreground">
+            বাতিল অর্ডার পুরোপুরি মোছা যাবে (স্টক/কমিশন/কুপন ফেরত শেষ থাকলে)। মোছার পর এই অর্ডারের রেকর্ড আর থাকবে না।
+          </p>
+          <button
+            disabled={busy !== ""}
+            className={`${dangerBtn} mt-2`}
+            onClick={() => {
+              if (!confirmBn(`${o.customer_name}-এর বাতিল অর্ডারটি (${taka(o.total)}) পুরোপুরি মুছে ফেলবেন?\nএটি আর ফেরত আনা যাবে না।`)) return;
+              run("delete", () => deleteOrder({ data: { orderId: o.id } }), "অর্ডার মোছা হয়েছে।").then(onDeleted);
+            }}
+          >
+            {busy === "delete" ? "মোছা হচ্ছে..." : "বাতিল অর্ডার পুরোপুরি মুছুন"}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1465,6 +1978,11 @@ function Users({ data }: { data: AdminData }) {
   const setActive = useServerFn(setUserActive);
   const setRole = useServerFn(setUserRole);
   const createUser = useServerFn(createUserByAdmin);
+  const saveProfile = useServerFn(updateUserProfile);
+  const deleteUser = useServerFn(deleteUserAdmin);
+  const [editId, setEditId] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
@@ -1633,6 +2151,45 @@ function Users({ data }: { data: AdminData }) {
           </button>
         </div>
       )}
+      {editId && (
+        <div className="mb-4 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="font-display uppercase text-muted-foreground">ইউজার edit</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm text-muted-foreground">
+              নাম
+              <input className={`${inputCls} mt-1`} value={editName} onChange={(e) => setEditName(e.target.value)} />
+            </label>
+            <label className="text-sm text-muted-foreground">
+              মোবাইল
+              <input className={`${inputCls} mt-1`} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              disabled={busy !== ""}
+              className={smallBtn}
+              onClick={async () => {
+                setBusy(editId);
+                setErr("");
+                try {
+                  await saveProfile({ data: { userId: editId, fullName: editName, phone: editPhone } });
+                  setEditId("");
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "edit করা যায়নি");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              সেভ করুন
+            </button>
+            <button className={smallBtn} onClick={() => setEditId("")}>
+              বাতিল
+            </button>
+          </div>
+        </div>
+      )}
       <input
         className={`${inputCls} mb-3`}
         placeholder="নাম / মোবাইল / ইমেইল / রেফারেল কোড"
@@ -1743,6 +2300,41 @@ function Users({ data }: { data: AdminData }) {
             >
               {u.is_admin ? "অ্যাডমিন সরান" : "অ্যাডমিন করুন"}
             </button>
+            <button
+              disabled={busy === u.id}
+              onClick={() => {
+                setEditId(u.id);
+                setEditName(u.full_name);
+                setEditPhone(u.phone);
+              }}
+              className="min-h-11 px-2 text-sm text-foreground disabled:opacity-40"
+            >
+              edit
+            </button>
+            <button
+              disabled={busy === u.id}
+              onClick={async () => {
+                if (
+                  !confirmBn(
+                    `${u.full_name || "নামহীন"} (${u.email})-কে পুরোপুরি মুছে ফেলবেন?\nঅর্ডার/ওয়ালেট লেনদেন/রেফারেল থাকলে মোছা যাবে না — তখন ইনঅ্যাক্টিভ করতে হবে।`,
+                  )
+                )
+                  return;
+                setBusy(u.id);
+                setErr("");
+                try {
+                  await deleteUser({ data: { userId: u.id } });
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "ইউজার মোছা যায়নি");
+                } finally {
+                  setBusy("");
+                }
+              }}
+              className="min-h-11 px-2 text-sm text-destructive disabled:opacity-40"
+            >
+              মুছুন
+            </button>
           </span>,
         ])}
       />
@@ -1767,7 +2359,211 @@ function Users({ data }: { data: AdminData }) {
           </button>
         </div>
       )}
+      <UserAddressesWishlist data={data} />
     </Section>
+  );
+}
+
+function UserAddressesWishlist({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
+  const saveAddress = useServerFn(saveAddressAdmin);
+  const deleteAddress = useServerFn(deleteAddressAdmin);
+  const deleteWishlist = useServerFn(deleteWishlistAdmin);
+  const [userId, setUserId] = useState("");
+  const [form, setForm] = useState({
+    id: "",
+    label: "বাসা",
+    fullName: "",
+    phone: "",
+    address: "",
+    city: "",
+    insideDhaka: true,
+    isDefault: false,
+  });
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+  const userName = (id: string) => data.users.find((u) => u.id === id)?.full_name || "—";
+  const productName = (id: string) => data.products.find((x) => x.id === id)?.name || "—";
+  const addresses = data.addresses.filter((a) => !userId || a.user_id === userId);
+  const wishlists = data.wishlists.filter((w) => !userId || w.user_id === userId);
+
+  async function run(key: string, fn: () => Promise<unknown>, okMsg: string) {
+    setBusy(key);
+    setErr("");
+    setOk("");
+    try {
+      await fn();
+      setOk(okMsg);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "কাজটি করা যায়নি");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="mt-6 space-y-5 border-t border-line pt-5">
+      <div>
+        <p className="font-display uppercase text-muted-foreground">ঠিকানা ও wishlist ব্যবস্থাপনা</p>
+        <select
+          className={`${inputCls} mt-2 md:w-96`}
+          value={userId}
+          onChange={(e) => {
+            setUserId(e.target.value);
+            const u = data.users.find((x) => x.id === e.target.value);
+            if (u) setForm((f) => ({ ...f, id: "", fullName: u.full_name, phone: u.phone }));
+          }}
+        >
+          <option value="">সব ইউজার (নতুন ঠিকানার জন্য ইউজার বেছে নিন)</option>
+          {data.users.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.full_name || "নামহীন"} · {u.phone}
+            </option>
+          ))}
+        </select>
+        {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
+        {ok && <p className="mt-2 text-sm text-accent">{ok}</p>}
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+        <p className="font-display text-xs uppercase text-muted-foreground">
+          {form.id ? "ঠিকানা edit" : "নতুন ঠিকানা যোগ"}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-muted-foreground">
+            লেবেল
+            <input className={`${inputCls} mt-1`} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground">
+            নাম *
+            <input className={`${inputCls} mt-1`} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground">
+            মোবাইল
+            <input className={`${inputCls} mt-1`} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground">
+            শহর
+            <input className={`${inputCls} mt-1`} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground sm:col-span-2">
+            ঠিকানা *
+            <textarea className={`${inputCls} mt-1`} rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" className="h-5 w-5" checked={form.insideDhaka} onChange={(e) => setForm({ ...form, insideDhaka: e.target.checked })} />
+            ঢাকার ভেতরে
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" className="h-5 w-5" checked={form.isDefault} onChange={(e) => setForm({ ...form, isDefault: e.target.checked })} />
+            Default ঠিকানা
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            disabled={busy !== "" || !userId}
+            className={smallBtn}
+            onClick={() =>
+              run(
+                "address",
+                () =>
+                  saveAddress({
+                    data: {
+                      ...(form.id ? { id: form.id } : {}),
+                      userId,
+                      label: form.label,
+                      fullName: form.fullName,
+                      phone: form.phone,
+                      address: form.address,
+                      city: form.city,
+                      insideDhaka: form.insideDhaka,
+                      isDefault: form.isDefault,
+                    },
+                  }),
+                "ঠিকানা সংরক্ষণ হয়েছে।",
+              ).then(() =>
+                setForm({ id: "", label: "বাসা", fullName: form.fullName, phone: form.phone, address: "", city: "", insideDhaka: true, isDefault: false }),
+              )
+            }
+          >
+            {form.id ? "ঠিকানা সেভ করুন" : "ঠিকানা যোগ করুন"}
+          </button>
+          {form.id && (
+            <button className={smallBtn} onClick={() => setForm({ ...form, id: "", address: "" })}>
+              বাতিল
+            </button>
+          )}
+          {!userId && <span className="text-sm text-muted-foreground">আগে উপরে ইউজার বেছে নিন।</span>}
+        </div>
+      </div>
+
+      <Section title={`ঠিকানা (${addresses.length})`}>
+        <Table
+          head={["ইউজার", "লেবেল", "নাম / মোবাইল", "ঠিকানা", "অ্যাকশন"]}
+          rows={addresses.map((a) => [
+            userName(a.user_id),
+            `${a.label}${a.is_default ? " · default" : ""}`,
+            `${a.full_name} · ${a.phone}`,
+            `${a.address}${a.city ? ", " + a.city : ""} (${a.is_inside_dhaka ? "ঢাকা" : "ঢাকার বাইরে"})`,
+            <span className="flex flex-wrap gap-2">
+              <button
+                className={smallBtn}
+                onClick={() => {
+                  setUserId(a.user_id);
+                  setForm({
+                    id: a.id,
+                    label: a.label,
+                    fullName: a.full_name,
+                    phone: a.phone,
+                    address: a.address,
+                    city: a.city,
+                    insideDhaka: a.is_inside_dhaka,
+                    isDefault: a.is_default,
+                  });
+                }}
+              >
+                edit
+              </button>
+              <button
+                disabled={busy !== ""}
+                className={dangerBtn}
+                onClick={() => {
+                  if (!confirmBn(`${userName(a.user_id)}-এর এই ঠিকানাটি মুছে ফেলবেন?`)) return;
+                  run(a.id, () => deleteAddress({ data: { id: a.id } }), "ঠিকানা মোছা হয়েছে।");
+                }}
+              >
+                মুছুন
+              </button>
+            </span>,
+          ])}
+        />
+      </Section>
+
+      <Section title={`Wishlist (${wishlists.length})`}>
+        <Table
+          head={["ইউজার", "পণ্য", "তারিখ", "অ্যাকশন"]}
+          rows={wishlists.map((w) => [
+            userName(w.user_id),
+            productName(w.product_id),
+            dateBn(w.created_at),
+            <button
+              disabled={busy !== ""}
+              className={dangerBtn}
+              onClick={() => {
+                if (!confirmBn(`${userName(w.user_id)}-এর wishlist থেকে "${productName(w.product_id)}" মুছে ফেলবেন?`)) return;
+                run(w.id, () => deleteWishlist({ data: { id: w.id } }), "Wishlist থেকে মোছা হয়েছে।");
+              }}
+            >
+              মুছুন
+            </button>,
+          ])}
+        />
+      </Section>
+    </div>
   );
 }
 
@@ -1776,9 +2572,17 @@ function Users({ data }: { data: AdminData }) {
 function Withdrawals({ data }: { data: AdminData }) {
   const qc = useQueryClient();
   const process = useServerFn(processWithdrawal);
+  const createWd = useServerFn(createWithdrawalAdmin);
+  const updateWd = useServerFn(updateWithdrawalAdmin);
+  const deleteWd = useServerFn(deleteWithdrawalAdmin);
   const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
   const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState("pending");
+  const [showCreate, setShowCreate] = useState(false);
+  const [form, setForm] = useState({ userId: "", amount: "", method: "bkash", accountNumber: "" });
+  const [editId, setEditId] = useState("");
+  const [editForm, setEditForm] = useState({ amount: "", method: "bkash", accountNumber: "" });
 
   const list = data.withdrawals.filter((w) => filter === "all" || w.status === filter);
   const userName = (id: string) => data.users.find((u) => u.id === id)?.full_name || "—";
@@ -1800,6 +2604,133 @@ function Withdrawals({ data }: { data: AdminData }) {
         />
       }
     >
+      <button onClick={() => setShowCreate(!showCreate)} className={`${primaryBtn} mb-3`}>
+        {showCreate ? "ফর্ম বন্ধ করুন" : "+ ম্যানুয়াল উত্তোলন তৈরি"}
+      </button>
+      {ok && <p className="mb-2 text-sm text-accent">{ok}</p>}
+      {showCreate && (
+        <div className="mb-4 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="text-sm text-muted-foreground">
+            পেন্ডিং উত্তোলন তৈরি হবে — টাকাটা ওয়ালেটে আটকে (hold) থাকবে, অনুমোদন করলে কেটে যাবে।
+            ব্যালেন্সের বেশি তৈরি করা যাবে না।
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm text-muted-foreground">
+              ইউজার *
+              <select className={`${inputCls} mt-1`} value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })}>
+                <option value="">ইউজার বেছে নিন</option>
+                {data.users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.full_name || "নামহীন"} · ব্যালেন্স {taka(u.wallet_balance)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-muted-foreground">
+              পরিমাণ (৳) *
+              <input className={`${inputCls} mt-1`} value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+            </label>
+            <label className="text-sm text-muted-foreground">
+              মাধ্যম *
+              <select className={`${inputCls} mt-1`} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
+                <option value="bkash">bKash</option>
+                <option value="nagad">Nagad</option>
+                <option value="rocket">Rocket</option>
+              </select>
+            </label>
+            <label className="text-sm text-muted-foreground">
+              অ্যাকাউন্ট নম্বর *
+              <input className={`${inputCls} mt-1`} value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} placeholder="01XXXXXXXXX" />
+            </label>
+          </div>
+          <button
+            disabled={busy !== ""}
+            className={primaryBtn}
+            onClick={async () => {
+              if (!confirmBn(`${taka(Number(form.amount) || 0)} টাকার ম্যানুয়াল উত্তোলন (পেন্ডিং) তৈরি করবেন?`)) return;
+              setBusy("create");
+              setErr("");
+              setOk("");
+              try {
+                await createWd({
+                  data: {
+                    userId: form.userId,
+                    amount: Number(form.amount),
+                    method: form.method,
+                    accountNumber: form.accountNumber,
+                  },
+                });
+                setOk("ম্যানুয়াল উত্তোলন তৈরি হয়েছে (পেন্ডিং)। অনুমোদন করলে ওয়ালেট থেকে কাটবে।");
+                setShowCreate(false);
+                setForm({ userId: "", amount: "", method: "bkash", accountNumber: "" });
+                await qc.invalidateQueries({ queryKey: ["admin"] });
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "উত্তোলন তৈরি করা যায়নি");
+              } finally {
+                setBusy("");
+              }
+            }}
+          >
+            {busy === "create" ? "তৈরি হচ্ছে..." : "উত্তোলন তৈরি করুন"}
+          </button>
+        </div>
+      )}
+      {editId && (
+        <div className="mb-4 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="font-display uppercase text-muted-foreground">পেন্ডিং উত্তোলন edit</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="text-sm text-muted-foreground">
+              পরিমাণ (৳)
+              <input className={`${inputCls} mt-1`} value={editForm.amount} inputMode="decimal" onChange={(e) => setEditForm({ ...editForm, amount: e.target.value })} />
+            </label>
+            <label className="text-sm text-muted-foreground">
+              মাধ্যম
+              <select className={`${inputCls} mt-1`} value={editForm.method} onChange={(e) => setEditForm({ ...editForm, method: e.target.value })}>
+                <option value="bkash">bKash</option>
+                <option value="nagad">Nagad</option>
+                <option value="rocket">Rocket</option>
+              </select>
+            </label>
+            <label className="text-sm text-muted-foreground">
+              অ্যাকাউন্ট নম্বর
+              <input className={`${inputCls} mt-1`} value={editForm.accountNumber} onChange={(e) => setEditForm({ ...editForm, accountNumber: e.target.value })} />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              disabled={busy !== ""}
+              className={smallBtn}
+              onClick={async () => {
+                setBusy(editId);
+                setErr("");
+                setOk("");
+                try {
+                  await updateWd({
+                    data: {
+                      id: editId,
+                      amount: Number(editForm.amount),
+                      method: editForm.method,
+                      accountNumber: editForm.accountNumber,
+                    },
+                  });
+                  setOk("উত্তোলন edit হয়েছে।");
+                  setEditId("");
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "edit করা যায়নি");
+                } finally {
+                  setBusy("");
+                }
+              }}
+            >
+              সেভ করুন
+            </button>
+            <button className={smallBtn} onClick={() => setEditId("")}>
+              বাতিল
+            </button>
+          </div>
+        </div>
+      )}
       <select className={`${inputCls} mb-3 md:w-56`} value={filter} onChange={(e) => setFilter(e.target.value)}>
         <option value="pending">পেন্ডিং</option>
         <option value="approved">অনুমোদিত</option>
@@ -1865,6 +2796,42 @@ function Withdrawals({ data }: { data: AdminData }) {
               >
                 {busy === w.id ? "অপেক্ষা..." : "বাতিল"}
               </button>
+              <button
+                disabled={busy === w.id}
+                onClick={() => {
+                  setEditId(w.id);
+                  setEditForm({ amount: String(w.amount), method: w.method, accountNumber: w.account_number });
+                }}
+                className="min-h-11 px-2 text-sm text-foreground disabled:opacity-40"
+              >
+                edit
+              </button>
+              <button
+                disabled={busy === w.id}
+                onClick={async () => {
+                  if (
+                    !confirmBn(
+                      `${userName(w.user_id)}-এর ${taka(w.amount)} পেন্ডিং উত্তোলনটি মুছে ফেলবেন?\nটাকা ওয়ালেটেই থেকে যাবে (hold ছেড়ে যাবে)।`,
+                    )
+                  )
+                    return;
+                  setBusy(w.id);
+                  setErr("");
+                  setOk("");
+                  try {
+                    await deleteWd({ data: { id: w.id } });
+                    setOk("পেন্ডিং উত্তোলন মোছা হয়েছে।");
+                    await qc.invalidateQueries({ queryKey: ["admin"] });
+                  } catch (e2) {
+                    setErr(e2 instanceof Error ? e2.message : "মোছা যায়নি");
+                  } finally {
+                    setBusy("");
+                  }
+                }}
+                className="min-h-11 px-2 text-sm text-destructive disabled:opacity-40"
+              >
+                মুছুন
+              </button>
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">{dateBn(w.processed_at)}</span>
@@ -1872,6 +2839,408 @@ function Withdrawals({ data }: { data: AdminData }) {
         ])}
       />
     </Section>
+  );
+}
+
+
+/* ---------------- Wallet transactions ---------------- */
+
+function Transactions({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
+  const adjust = useServerFn(adjustWallet);
+  const saveNote = useServerFn(updateWalletTxNote);
+  const voidTx = useServerFn(voidWalletTx);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState("all");
+  const [page, setPage] = useState(0);
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState("");
+  const [form, setForm] = useState({ userId: "", amount: "", description: "" });
+  const [editId, setEditId] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [voidId, setVoidId] = useState("");
+  const [voidReason, setVoidReason] = useState("");
+  const perPage = 25;
+  const userName = (id: string) => data.users.find((u) => u.id === id)?.full_name || "—";
+  const voidedIds = new Set(
+    data.transactions.map((t) => t.reverses_transaction_id).filter(Boolean) as string[],
+  );
+
+  const filtered = data.transactions.filter((t) => {
+    if (kind !== "all" && t.kind !== kind) return false;
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return `${userName(t.user_id)} ${t.description} ${t.kind}`.toLowerCase().includes(needle);
+  });
+  const pages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const view = filtered.slice(page * perPage, page * perPage + perPage);
+
+  async function run(key: string, fn: () => Promise<unknown>, okMsg: string) {
+    setBusy(key);
+    setErr("");
+    setOk("");
+    try {
+      await fn();
+      setOk(okMsg);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "কাজটি করা যায়নি");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <Section title="ম্যানুয়াল লেনদেন যোগ (ওয়ালেট সমন্বয়)">
+        <p className="mb-3 text-sm text-muted-foreground">
+          যোগ করতে ধনাত্মক, কাটতে ঋণাত্মক পরিমাণ দিন। ব্যালেন্স ও লেজার একসঙ্গে মিলবে, ইউজার নোটিফিকেশন পাবেন।
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-sm text-muted-foreground">
+            ইউজার *
+            <select className={`${inputCls} mt-1`} value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })}>
+              <option value="">ইউজার বেছে নিন</option>
+              {data.users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.full_name || "নামহীন"} · ব্যালেন্স {taka(u.wallet_balance)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm text-muted-foreground">
+            পরিমাণ (৳, ±) *
+            <input className={`${inputCls} mt-1`} value={form.amount} inputMode="decimal" placeholder="যেমন ২০০ বা -২০০" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground lg:col-span-2">
+            কারণ / বিবরণ *
+            <input className={`${inputCls} mt-1`} value={form.description} placeholder="কেন এই সমন্বয়?" onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </label>
+        </div>
+        <button
+          disabled={busy !== ""}
+          className={`${primaryBtn} mt-3`}
+          onClick={() => {
+            const amt = Number(form.amount);
+            if (!confirmBn(`${userName(form.userId)}-এর ওয়ালেটে ${amt > 0 ? taka(amt) + " যোগ" : taka(-amt) + " কেটে নেওয়া"} হবে। নিশ্চিত?`)) return;
+            run(
+              "create",
+              () => adjust({ data: { userId: form.userId, amount: amt, description: form.description } }),
+              "লেনদেন যোগ হয়েছে।",
+            ).then(() => setForm({ userId: "", amount: "", description: "" }));
+          }}
+        >
+          {busy === "create" ? "যোগ হচ্ছে..." : "লেনদেন যোগ করুন"}
+        </button>
+      </Section>
+
+      <Section
+        title={`ওয়ালেট লেনদেন (${filtered.length})`}
+        action={
+          <CsvButton
+            filename="wallet-transactions.csv"
+            rows={filtered.map((t) => ({
+              তারিখ: dateTimeBn(t.created_at),
+              ইউজার: userName(t.user_id),
+              ধরন: TX_KIND_BN[t.kind] ?? t.kind,
+              লেভেল: t.level ?? "",
+              পরিমাণ: t.amount,
+              বিবরণ: t.description,
+            }))}
+          />
+        }
+      >
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <input
+            className={inputCls}
+            placeholder="ইউজার / বিবরণ খুঁজুন"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(0);
+            }}
+          />
+          <select
+            className={inputCls}
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="all">সব ধরন</option>
+            {Object.entries(TX_KIND_BN).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
+        {ok && <p className="mb-2 text-sm text-accent">{ok}</p>}
+        <p className="mb-3 text-xs text-muted-foreground">
+          লেনদেন মোছা হয় না — ভুল ম্যানুয়াল সমন্বয় "বাতিল (void)" করলে বিপরীত এন্ট্রি যাবে ও ব্যালেন্স মিলবে।
+          কমিশন/ক্যাশব্যাক বাতিল করতে সংশ্লিষ্ট অর্ডার বাতিল করুন।
+        </p>
+        <Table
+          head={["তারিখ", "ইউজার", "ধরন", "পরিমাণ", "বিবরণ", "অ্যাকশন"]}
+          rows={view.map((t) => [
+            dateTimeBn(t.created_at),
+            userName(t.user_id),
+            <span>
+              {TX_KIND_BN[t.kind] ?? t.kind}
+              {t.level ? ` · লেভেল ${t.level}` : ""}
+              {voidedIds.has(t.id) && <span className="block text-xs text-destructive">বাতিল হয়েছে</span>}
+              {t.reverses_transaction_id && <span className="block text-xs text-accent">void এন্ট্রি</span>}
+            </span>,
+            <span className={Number(t.amount) < 0 ? "text-destructive" : "text-accent"}>{taka(t.amount)}</span>,
+            editId === t.id ? (
+              <span className="flex flex-wrap gap-2">
+                <input className={`${inputCls} min-w-0 flex-1`} value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+                <button
+                  disabled={busy !== ""}
+                  className={smallBtn}
+                  onClick={() =>
+                    run(t.id, () => saveNote({ data: { id: t.id, description: editNote } }), "বিবরণ সংরক্ষণ হয়েছে।").then(
+                      () => setEditId(""),
+                    )
+                  }
+                >
+                  সেভ
+                </button>
+                <button className={smallBtn} onClick={() => setEditId("")}>
+                  বাতিল
+                </button>
+              </span>
+            ) : (
+              t.description
+            ),
+            <span className="flex flex-wrap gap-2">
+              <button
+                className={smallBtn}
+                onClick={() => {
+                  setEditId(t.id);
+                  setEditNote(t.description);
+                }}
+              >
+                বিবরণ edit
+              </button>
+              {t.kind === "adjustment" && !t.reverses_transaction_id && !voidedIds.has(t.id) && (
+                <button
+                  className={dangerBtn}
+                  onClick={() => {
+                    setVoidId(voidId === t.id ? "" : t.id);
+                    setVoidReason("");
+                  }}
+                >
+                  বাতিল (void)
+                </button>
+              )}
+              {voidId === t.id && (
+                <span className="flex w-full flex-wrap gap-2">
+                  <input
+                    className={`${inputCls} min-w-0 flex-1`}
+                    placeholder="বাতিলের কারণ লিখুন *"
+                    value={voidReason}
+                    onChange={(e) => setVoidReason(e.target.value)}
+                  />
+                  <button
+                    disabled={busy !== ""}
+                    className={dangerBtn}
+                    onClick={() => {
+                      if (!confirmBn(`${userName(t.user_id)}-এর ${taka(t.amount)} লেনদেনটি বাতিল করবেন?\nবিপরীত এন্ট্রি যাবে ও ব্যালেন্স মিলিয়ে দেওয়া হবে।`)) return;
+                      run(t.id, () => voidTx({ data: { id: t.id, reason: voidReason } }), "লেনদেন বাতিল হয়েছে — বিপরীত এন্ট্রি গেছে।").then(
+                        () => setVoidId(""),
+                      );
+                    }}
+                  >
+                    নিশ্চিত বাতিল
+                  </button>
+                </span>
+              )}
+            </span>,
+          ])}
+        />
+        {pages > 1 && (
+          <div className="mt-3 flex items-center gap-2 text-xs">
+            <button disabled={page === 0} onClick={() => setPage(page - 1)} className="min-h-11 border border-line px-3 py-1 disabled:opacity-40">
+              ← আগের
+            </button>
+            <span className="text-muted-foreground">
+              {page + 1} / {pages}
+            </span>
+            <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className="min-h-11 border border-line px-3 py-1 disabled:opacity-40">
+              পরের →
+            </button>
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+/* ---------------- Reviews ---------------- */
+
+function Reviews({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
+  const save = useServerFn(saveReviewAdmin);
+  const remove = useServerFn(deleteReviewAdmin);
+  const [q, setQ] = useState("");
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState("");
+  const [form, setForm] = useState({ id: "", userId: "", productId: "", reviewerName: "", rating: "5", comment: "" });
+  const userName = (id: string) => data.users.find((u) => u.id === id)?.full_name || "—";
+  const productName = (id: string) => data.products.find((x) => x.id === id)?.name || "—";
+  const filtered = data.reviews.filter((r) =>
+    `${r.reviewer_name} ${r.comment} ${productName(r.product_id)} ${userName(r.user_id)}`
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
+  );
+
+  async function run(key: string, fn: () => Promise<unknown>, okMsg: string) {
+    setBusy(key);
+    setErr("");
+    setOk("");
+    try {
+      await fn();
+      setOk(okMsg);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : "কাজটি করা যায়নি");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <Section title={form.id ? "রিভিউ edit" : "নতুন রিভিউ যোগ"}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {!form.id && (
+            <>
+              <label className="text-sm text-muted-foreground">
+                ইউজার *
+                <select className={`${inputCls} mt-1`} value={form.userId} onChange={(e) => setForm({ ...form, userId: e.target.value })}>
+                  <option value="">ইউজার বেছে নিন</option>
+                  {data.users.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.full_name || "নামহীন"} · {u.phone}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm text-muted-foreground">
+                পণ্য *
+                <select className={`${inputCls} mt-1`} value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
+                  <option value="">পণ্য বেছে নিন</option>
+                  {data.products.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          <label className="text-sm text-muted-foreground">
+            রিভিউয়ারের নাম
+            <input className={`${inputCls} mt-1`} value={form.reviewerName} onChange={(e) => setForm({ ...form, reviewerName: e.target.value })} />
+          </label>
+          <label className="text-sm text-muted-foreground">
+            রেটিং (১-৫)
+            <select className={`${inputCls} mt-1`} value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
+              {[5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  {n} ★
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm text-muted-foreground sm:col-span-2">
+            মন্তব্য
+            <textarea className={`${inputCls} mt-1`} rows={3} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
+          </label>
+        </div>
+        {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
+        {ok && <p className="mt-2 text-sm text-accent">{ok}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            disabled={busy !== ""}
+            className={primaryBtn}
+            onClick={() =>
+              run(
+                "save",
+                () =>
+                  save({
+                    data: {
+                      ...(form.id ? { id: form.id } : { userId: form.userId, productId: form.productId }),
+                      reviewerName: form.reviewerName,
+                      rating: Number(form.rating),
+                      comment: form.comment,
+                    },
+                  }),
+                "রিভিউ সংরক্ষণ হয়েছে।",
+              ).then(() => setForm({ id: "", userId: "", productId: "", reviewerName: "", rating: "5", comment: "" }))
+            }
+          >
+            {form.id ? "রিভিউ সেভ করুন" : "রিভিউ যোগ করুন"}
+          </button>
+          {form.id && (
+            <button className={smallBtn} onClick={() => setForm({ id: "", userId: "", productId: "", reviewerName: "", rating: "5", comment: "" })}>
+              বাতিল
+            </button>
+          )}
+        </div>
+      </Section>
+
+      <Section title={`রিভিউ (${filtered.length})`}>
+        <input
+          className={`${inputCls} mb-3`}
+          placeholder="নাম / মন্তব্য / পণ্য খুঁজুন"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <Table
+          head={["তারিখ", "পণ্য", "রেটিং", "রিভিউয়ার", "মন্তব্য", "অ্যাকশন"]}
+          rows={filtered.map((r) => [
+            dateBn(r.created_at),
+            productName(r.product_id),
+            `${r.rating} ★`,
+            r.reviewer_name || userName(r.user_id),
+            r.comment,
+            <span className="flex flex-wrap gap-2">
+              <button
+                className={smallBtn}
+                onClick={() =>
+                  setForm({
+                    id: r.id,
+                    userId: r.user_id,
+                    productId: r.product_id,
+                    reviewerName: r.reviewer_name,
+                    rating: String(r.rating),
+                    comment: r.comment,
+                  })
+                }
+              >
+                edit
+              </button>
+              <button
+                disabled={busy !== ""}
+                className={dangerBtn}
+                onClick={() => {
+                  if (!confirmBn(`"${productName(r.product_id)}" পণ্যের এই রিভিউটি মুছে ফেলবেন?`)) return;
+                  run(r.id, () => remove({ data: { id: r.id } }), "রিভিউ মোছা হয়েছে।");
+                }}
+              >
+                মুছুন
+              </button>
+            </span>,
+          ])}
+        />
+      </Section>
+    </div>
   );
 }
 
@@ -2024,15 +3393,28 @@ function Reports({ data }: { data: AdminData }) {
 /* ---------------- Notify ---------------- */
 
 function Notify({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
   const send = useServerFn(sendNotification);
+  const updateNotif = useServerFn(updateNotification);
+  const deleteNotif = useServerFn(deleteNotification);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [link, setLink] = useState("");
   const [userId, setUserId] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [editId, setEditId] = useState("");
+  const [editForm, setEditForm] = useState({ title: "", body: "", link: "" });
+  const [rowBusy, setRowBusy] = useState("");
+  const userName = (id: string) => data.users.find((u) => u.id === id)?.full_name || "—";
+  const list = data.notifications.filter((n) =>
+    `${n.title} ${n.body} ${userName(n.user_id)}`.toLowerCase().includes(q.trim().toLowerCase()),
+  );
 
   return (
+    <div className="space-y-5">
     <Section title="নোটিফিকেশন পাঠান">
       <form
         onSubmit={async (e) => {
@@ -2047,10 +3429,12 @@ function Notify({ data }: { data: AdminData }) {
           setMsg("");
           setErr("");
           try {
-            const res = await send({ data: { title, body, ...(userId ? { userId } : {}) } });
+            const res = await send({ data: { title, body, link, ...(userId ? { userId } : {}) } });
             setMsg(`${res.sent} জনকে পাঠানো হয়েছে।`);
             setTitle("");
             setBody("");
+            setLink("");
+            await qc.invalidateQueries({ queryKey: ["admin"] });
           } catch (e2) {
             setErr(e2 instanceof Error ? e2.message : "পাঠানো যায়নি");
           } finally {
@@ -2066,6 +3450,12 @@ function Notify({ data }: { data: AdminData }) {
           placeholder="বার্তা"
           value={body}
           onChange={(e) => setBody(e.target.value)}
+        />
+        <input
+          className={inputCls}
+          placeholder="লিংক (ঐচ্ছিক, যেমন /dashboard)"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
         />
         <select className={inputCls} value={userId} onChange={(e) => setUserId(e.target.value)}>
           <option value="">সব ইউজার</option>
@@ -2085,6 +3475,98 @@ function Notify({ data }: { data: AdminData }) {
         </button>
       </form>
     </Section>
+
+    <Section title={`পাঠানো নোটিফিকেশন (${list.length})`}>
+      <input
+        className={`${inputCls} mb-3`}
+        placeholder="শিরোনাম / বার্তা / ইউজার খুঁজুন"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {editId && (
+        <div className="mb-4 space-y-3 rounded-xl border border-line p-3.5 sm:p-4">
+          <p className="font-display uppercase text-muted-foreground">নোটিফিকেশন edit</p>
+          <input className={inputCls} placeholder="শিরোনাম" value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />
+          <textarea className={inputCls} rows={3} placeholder="বার্তা" value={editForm.body} onChange={(e) => setEditForm({ ...editForm, body: e.target.value })} />
+          <input className={inputCls} placeholder="লিংক (যেমন /dashboard)" value={editForm.link} onChange={(e) => setEditForm({ ...editForm, link: e.target.value })} />
+          <div className="flex flex-wrap gap-2">
+            <button
+              disabled={rowBusy !== ""}
+              className={smallBtn}
+              onClick={async () => {
+                setRowBusy(editId);
+                setErr("");
+                try {
+                  await updateNotif({ data: { id: editId, ...editForm } });
+                  setMsg("নোটিফিকেশন সংরক্ষণ হয়েছে।");
+                  setEditId("");
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "edit করা যায়নি");
+                } finally {
+                  setRowBusy("");
+                }
+              }}
+            >
+              সেভ করুন
+            </button>
+            <button className={smallBtn} onClick={() => setEditId("")}>
+              বাতিল
+            </button>
+          </div>
+        </div>
+      )}
+      <Table
+        head={["তারিখ", "ইউজার", "শিরোনাম", "বার্তা", "অ্যাকশন"]}
+        rows={list.slice(0, 100).map((n) => [
+          dateTimeBn(n.created_at),
+          userName(n.user_id),
+          <span>
+            {n.title}
+            {n.read_at ? <span className="block text-xs text-accent">পড়া হয়েছে</span> : <span className="block text-xs text-muted-foreground">পড়া হয়নি</span>}
+          </span>,
+          <span>
+            {n.body}
+            {n.link && <span className="block text-xs text-muted-foreground">{n.link}</span>}
+          </span>,
+          <span className="flex flex-wrap gap-2">
+            <button
+              className={smallBtn}
+              onClick={() => {
+                setEditId(n.id);
+                setEditForm({ title: n.title, body: n.body, link: n.link });
+              }}
+            >
+              edit
+            </button>
+            <button
+              disabled={rowBusy !== ""}
+              className={dangerBtn}
+              onClick={async () => {
+                if (!confirmBn(`"${n.title}" নোটিফিকেশনটি মুছে ফেলবেন?`)) return;
+                setRowBusy(n.id);
+                setErr("");
+                try {
+                  await deleteNotif({ data: { id: n.id } });
+                  setMsg("নোটিফিকেশন মোছা হয়েছে।");
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "মোছা যায়নি");
+                } finally {
+                  setRowBusy("");
+                }
+              }}
+            >
+              মুছুন
+            </button>
+          </span>,
+        ])}
+      />
+      {list.length > 100 && (
+        <p className="mt-2 text-xs text-muted-foreground">সাম্প্রতিক ১০০টি দেখাচ্ছে — খুঁজে নির্দিষ্টটি বের করুন।</p>
+      )}
+    </Section>
+    </div>
   );
 }
 
@@ -2094,6 +3576,7 @@ function Rules() {
   const qc = useQueryClient();
   const fetchSettings = useServerFn(getCommissionSettings);
   const update = useServerFn(updateCommissionSettings);
+  const resetRules = useServerFn(resetCommissionSettings);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["commission-admin"],
     queryFn: () => fetchSettings(),
@@ -2185,12 +3668,43 @@ function Rules() {
         })()}
         {err && <p className="text-sm text-destructive">{err}</p>}
         {msg && <p className="text-sm text-accent">{msg}</p>}
-        <button
-          disabled={busy}
-          className="clip-diag min-h-11 w-full bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40 sm:w-auto"
-        >
-          {busy ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            disabled={busy}
+            className="clip-diag min-h-11 w-full bg-brand px-6 py-2.5 font-display font-bold text-primary-foreground disabled:opacity-40 sm:w-auto"
+          >
+            {busy ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className={dangerBtn}
+            onClick={async () => {
+              if (
+                !confirmBn(
+                  "সব নিয়ম মালিকের default-এ ফিরিয়ে নেবেন?\nকমিশন ১০০/৮০/৫০/২০/২০/২০/২০/৩০ = মোট ৳৩৪০, ক্যাশব্যাক ০, ডেলিভারি ৬০/১২০, সর্বনিম্ন উত্তোলন ১০০।",
+                )
+              )
+                return;
+              setBusy(true);
+              setMsg("");
+              setErr("");
+              try {
+                await resetRules();
+                setForm(null);
+                setMsg("নিয়ম default-এ ফিরিয়ে আনা হয়েছে (মোট কমিশন ৳৩৪০)।");
+                await qc.invalidateQueries({ queryKey: ["commission-admin"] });
+                await qc.invalidateQueries({ queryKey: ["commission-settings"] });
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "default-এ ফেরানো যায়নি");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Default-এ ফেরান (৳৩৪০ নিয়ম)
+          </button>
+        </div>
       </form>
     </Section>
   );
@@ -2224,6 +3738,7 @@ function SiteSettings() {
   const qc = useQueryClient();
   const fetchSite = useServerFn(getSiteSettings);
   const save = useServerFn(saveSiteSettings);
+  const resetSite = useServerFn(resetSiteSettings);
   const fetchBackup = useServerFn(getBackupData);
   const [backupBusy, setBackupBusy] = useState(false);
   const { data, isLoading, error, refetch } = useQuery({
@@ -2308,9 +3823,35 @@ function SiteSettings() {
         </div>
         {err && <p className="text-sm text-destructive">{err}</p>}
         {msg && <p className="text-sm text-accent">{msg}</p>}
-        <button disabled={busy} className="clip-diag min-h-11 w-full bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:w-auto">
-          {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button disabled={busy} className="clip-diag min-h-11 w-full bg-brand px-5 py-2 font-display text-sm font-bold text-primary-foreground disabled:opacity-40 sm:w-auto">
+            {busy ? "সেভ হচ্ছে..." : "সেটিংস সেভ করুন"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className={dangerBtn}
+            onClick={async () => {
+              if (
+                !confirmBn(
+                  "সব সাইট সেটিংস default-এ ফিরিয়ে নেবেন?\nSplash ও hero বন্ধ, বাকি section চালু, light theme — শিরোনামগুলোও default লেখায় ফিরবে।",
+                )
+              )
+                return;
+              setBusy(true); setMsg(""); setErr("");
+              try {
+                await resetSite();
+                setForm(null);
+                setMsg("সেটিংস default-এ ফিরিয়ে আনা হয়েছে।");
+                await qc.invalidateQueries({ queryKey: ["site-settings"] });
+              } catch (e2) {
+                setErr(e2 instanceof Error ? e2.message : "default-এ ফেরানো যায়নি");
+              } finally { setBusy(false); }
+            }}
+          >
+            সব default-এ ফেরান
+          </button>
+        </div>
       </form>
       <ReconcileCard />
       <div className="mt-6 rounded-2xl border border-line/60 bg-ink p-4">
