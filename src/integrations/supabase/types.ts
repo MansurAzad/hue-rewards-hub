@@ -261,6 +261,12 @@ export type Database = {
           total: number
           updated_at: string
           user_id: string
+          courier_name: string
+          courier_tracking: string
+          cod_collected: number | null
+          cod_received: number | null
+          cod_received_at: string | null
+          cod_note: string
         }
         ComputedFields: never
         Insert: {
@@ -284,6 +290,12 @@ export type Database = {
           total: number
           updated_at?: string
           user_id: string
+          courier_name?: string
+          courier_tracking?: string
+          cod_collected?: number | null
+          cod_received?: number | null
+          cod_received_at?: string | null
+          cod_note?: string
         }
         Update: {
           address?: string
@@ -306,6 +318,12 @@ export type Database = {
           total?: number
           updated_at?: string
           user_id?: string
+          courier_name?: string
+          courier_tracking?: string
+          cod_collected?: number | null
+          cod_received?: number | null
+          cod_received_at?: string | null
+          cod_note?: string
         }
         Relationships: []
       }
@@ -688,7 +706,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "user"
+      app_role: "admin" | "user" | "staff"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -816,7 +834,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "user"],
+      app_role: ["admin", "user", "staff"],
     },
   },
 } as const

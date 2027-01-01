@@ -61,6 +61,7 @@ import {
   deleteReviewAdmin,
   resetCommissionSettings,
   resetSiteSettings,
+  updateOrderCourier,
 } from "@/lib/admin.functions";
 import { getSiteSettings } from "@/lib/shop.functions";
 import {
@@ -99,8 +100,14 @@ const TABS = [
   ["reports", "রিপোর্ট"],
   ["notify", "নোটিফিকেশন"],
   ["rules", "রেফারেল নিয়ম"],
+  ["courier", "কুরিয়ার/COD"],
+  ["audit", "অডিট লগ"],
   ["settings", "সেটিংস"],
 ] as const;
+
+// Staff see only operational tabs; money/role/settings tabs are admin-only
+// (server functions enforce the same split).
+const STAFF_TABS = ["overview", "orders", "products", "stock", "reviews", "notify", "courier"];
 
 type TabKey = (typeof TABS)[number][0];
 
@@ -148,7 +155,7 @@ function AdminPanel() {
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-          {TABS.map(([key, label]) => (
+          {TABS.filter(([key]) => data?.actorRole !== "staff" || STAFF_TABS.includes(key)).map(([key, label]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
@@ -193,6 +200,8 @@ function AdminPanel() {
             {tab === "reviews" && <Reviews data={data} />}
             {tab === "reports" && <Reports data={data} />}
             {tab === "notify" && <Notify data={data} />}
+            {tab === "courier" && <Courier data={data} />}
+            {tab === "audit" && <AuditLog data={data} />}
           </>
         )}
       </main>
@@ -1998,7 +2007,7 @@ function Users({ data }: { data: AdminData }) {
     password: "",
     phone: "",
     referrer: "",
-    role: "user" as "user" | "admin",
+    role: "user" as "user" | "admin" | "staff",
     isActive: false,
   });
   const [creating, setCreating] = useState(false);
@@ -2098,9 +2107,10 @@ function Users({ data }: { data: AdminData }) {
               <select
                 className={`${inputCls} mt-1`}
                 value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value as "user" | "admin" })}
+                onChange={(e) => setForm({ ...form, role: e.target.value as "user" | "admin" | "staff" })}
               >
                 <option value="user">সাধারণ ইউজার</option>
+                <option value="staff">Staff (সীমিত ক্ষমতা)</option>
                 <option value="admin">Admin</option>
               </select>
             </label>
@@ -2134,7 +2144,7 @@ function Users({ data }: { data: AdminData }) {
               try {
                 const res = await createUser({ data: form });
                 setCreateOk(
-                  `তৈরি হয়েছে: ${res.email} (${res.role === "admin" ? "Admin" : "সাধারণ ইউজার"}), রেফারেল কোড ${res.referralCode}। পাসওয়ার্ডটি ইউজারকে নিরাপদে জানিয়ে দিন।`,
+                  `তৈরি হয়েছে: ${res.email} (${res.role === "admin" ? "Admin" : res.role === "staff" ? "Staff" : "সাধারণ ইউজার"}), রেফারেল কোড ${res.referralCode}। পাসওয়ার্ডটি ইউজারকে নিরাপদে জানিয়ে দিন।`,
                 );
                 setForm({ fullName: "", email: "", password: "", phone: "", referrer: "", role: "user", isActive: false });
                 setShowCreate(false);
@@ -2207,7 +2217,7 @@ function Users({ data }: { data: AdminData }) {
         rows={view.map((u) => [
           <span className="text-foreground">
             {u.full_name || "নামহীন"}
-            {u.is_admin ? <span className="ml-1 text-xs text-accent">ADMIN</span> : null}
+            {u.is_admin ? <span className="ml-1 text-xs text-accent">ADMIN</span> : u.is_staff ? <span className="ml-1 text-xs text-brand">STAFF</span> : null}
             <span className="block text-xs text-muted-foreground">
               {u.phone} · {u.referral_code}
             </span>
@@ -2301,6 +2311,32 @@ function Users({ data }: { data: AdminData }) {
               className="min-h-11 px-2 text-sm text-accent disabled:opacity-40"
             >
               {u.is_admin ? "অ্যাডমিন সরান" : "অ্যাডমিন করুন"}
+            </button>
+            <button
+              disabled={busy === u.id}
+              onClick={async () => {
+                if (
+                  !confirmBn(
+                    u.is_staff
+                      ? `${u.full_name || "নামহীন"}-এর Staff অধিকার সরিয়ে নেবেন?`
+                      : `${u.full_name || "নামহীন"}-কে Staff করবেন? তিনি অর্ডার/পণ্য/স্টক/courier-এর কাজ পারবেন, টাকা/role/settings পারবেন না।`,
+                  )
+                )
+                  return;
+                setBusy(u.id);
+                setErr("");
+                try {
+                  await setRole({ data: { userId: u.id, role: u.is_staff ? "none" : "staff" } });
+                  await qc.invalidateQueries({ queryKey: ["admin"] });
+                } catch (e2) {
+                  setErr(e2 instanceof Error ? e2.message : "রোল বদলানো যায়নি");
+                } finally {
+                  setBusy("");
+                }
+              }}
+              className="min-h-11 px-2 text-sm text-brand disabled:opacity-40"
+            >
+              {u.is_staff ? "Staff সরান" : "Staff করুন"}
             </button>
             <button
               disabled={busy === u.id}
@@ -3993,5 +4029,134 @@ function ReconcileCard() {
         </ul>
       )}
     </div>
+  );
+}
+
+
+/* ---------------- Courier / COD reconciliation ---------------- */
+
+function Courier({ data }: { data: AdminData }) {
+  const qc = useQueryClient();
+  const save = useServerFn(updateOrderCourier);
+  const [q, setQ] = useState("");
+  const [err, setErr] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState("");
+  const [forms, setForms] = useState<Record<string, { courierName: string; courierTracking: string; codCollected: string; codReceived: string; codNote: string }>>({});
+  const isStaff = data.actorRole === "staff";
+  const rows = data.orders.filter((o) => ["shipped", "delivered"].includes(o.status));
+  const delivered = rows.filter((o) => o.status === "delivered");
+  const sum = (f: (o: (typeof rows)[number]) => number) => delivered.reduce((a, o) => a + f(o), 0);
+  const expected = sum((o) => Number(o.total));
+  const collected = sum((o) => Number(o.cod_collected ?? 0));
+  const received = sum((o) => Number(o.cod_received ?? 0));
+  const filtered = rows.filter((o) => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return `${o.customer_name} ${o.phone} ${o.courier_name} ${o.courier_tracking} ${o.id}`.toLowerCase().includes(needle);
+  });
+  const formOf = (o: (typeof rows)[number]) =>
+    forms[o.id] ?? {
+      courierName: o.courier_name ?? "",
+      courierTracking: o.courier_tracking ?? "",
+      codCollected: o.cod_collected === null || o.cod_collected === undefined ? "" : String(o.cod_collected),
+      codReceived: o.cod_received === null || o.cod_received === undefined ? "" : String(o.cod_received),
+      codNote: o.cod_note ?? "",
+    };
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card label="ডেলিভারি হওয়া অর্ডারের মোট" value={taka(expected)} hint={`${delivered.length}টি অর্ডার`} />
+        <Card label="Courier ক্রেতার কাছ থেকে তুলেছে" value={taka(collected)} />
+        <Card label="Courier থেকে টাকা পেয়েছি" value={taka(received)} />
+        <Card label="Courier-এর কাছে বাকি" value={taka(Math.max(collected - received, 0))} hint={expected > collected ? `আরও ${taka(expected - collected)} তোলা/লেখা বাকি` : ""} />
+      </div>
+      <Section title={`কুরিয়ার / COD মেলানো (${filtered.length})`}>
+        <p className="mb-3 text-sm text-muted-foreground">
+          প্রতিটি shipped/delivered অর্ডারে courier-এর নাম, tracking নম্বর আর courier ক্রেতার কাছ থেকে কত তুলেছে লিখুন।
+          {isStaff ? " Courier থেকে টাকা পাওয়ার হিসাব Admin বসাবেন।" : " টাকা হাতে পেলে “পেয়েছি” ঘরে বসান — বাকি হিসাব উপরে নিজে মিলবে।"}
+        </p>
+        <input className={`${inputCls} mb-3`} placeholder="নাম / মোবাইল / courier / tracking খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} />
+        {err && <p className="mb-2 text-sm text-destructive">{err}</p>}
+        {ok && <p className="mb-2 text-sm text-accent">{ok}</p>}
+        {filtered.length === 0 && <p className="text-sm text-muted-foreground">এখনো shipped/delivered অর্ডার নেই।</p>}
+        <div className="space-y-3">
+          {filtered.map((o) => {
+            const f = formOf(o);
+            const set = (patch: Partial<typeof f>) => setForms({ ...forms, [o.id]: { ...f, ...patch } });
+            const short = Number(o.total) - Number(o.cod_collected ?? 0);
+            return (
+              <div key={o.id} className="rounded-xl border border-line p-3">
+                <p className="text-sm text-foreground">
+                  <span className="font-semibold">{o.customer_name}</span> · {o.phone} · {ORDER_STATUS_BN[o.status] ?? o.status} · মোট {taka(o.total)}
+                  {o.status === "delivered" && short > 0 && <span className="text-destructive"> · তোলা বাকি/কম {taka(short)}</span>}
+                  {o.cod_received_at && <span className="text-accent"> · টাকা পাওয়া গেছে {dateBn(o.cod_received_at)}</span>}
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  <input className={inputCls} placeholder="Courier-এর নাম" value={f.courierName} onChange={(e) => set({ courierName: e.target.value })} />
+                  <input className={inputCls} placeholder="Tracking নম্বর" value={f.courierTracking} onChange={(e) => set({ courierTracking: e.target.value })} />
+                  <input className={inputCls} placeholder="ক্রেতার কাছ থেকে তুলেছে (৳)" inputMode="decimal" value={f.codCollected} onChange={(e) => set({ codCollected: e.target.value })} />
+                  <input className={inputCls} placeholder={isStaff ? "পেয়েছি (Admin বসাবেন)" : "Courier থেকে পেয়েছি (৳)"} inputMode="decimal" disabled={isStaff} value={f.codReceived} onChange={(e) => set({ codReceived: e.target.value })} />
+                  <input className={inputCls} placeholder="নোট" value={f.codNote} onChange={(e) => set({ codNote: e.target.value })} />
+                </div>
+                <button
+                  disabled={busy === o.id}
+                  className={`${smallBtn} mt-2`}
+                  onClick={async () => {
+                    setBusy(o.id); setErr(""); setOk("");
+                    try {
+                      await save({ data: {
+                        orderId: o.id,
+                        courierName: f.courierName,
+                        courierTracking: f.courierTracking,
+                        codCollected: f.codCollected === "" ? null : Number(f.codCollected),
+                        codReceived: f.codReceived === "" ? null : Number(f.codReceived),
+                        codNote: f.codNote,
+                      } });
+                      setOk("Courier/COD তথ্য সংরক্ষণ হয়েছে।");
+                      await qc.invalidateQueries({ queryKey: ["admin"] });
+                    } catch (e2) {
+                      setErr(e2 instanceof Error ? e2.message : "সংরক্ষণ করা যায়নি");
+                    } finally { setBusy(""); }
+                  }}
+                >
+                  {busy === o.id ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+/* ---------------- Admin audit log ---------------- */
+
+function AuditLog({ data }: { data: AdminData }) {
+  const [q, setQ] = useState("");
+  const rows = (data.auditLog ?? []).filter((r) => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return `${r.actor_email} ${r.action} ${r.entity} ${r.detail}`.toLowerCase().includes(needle);
+  });
+  return (
+    <Section title={`অডিট লগ — কে কী করেছেন (${rows.length})`}>
+      <p className="mb-3 text-sm text-muted-foreground">
+        প্যানেলের গুরুত্বপূর্ণ কাজ (অর্ডার স্ট্যাটাস, টাকা, role, settings, courier) এখানে সময়সহ লেখা থাকে। শুধু Admin দেখতে পারেন।
+      </p>
+      <input className={`${inputCls} mb-3`} placeholder="ইমেইল / কাজ খুঁজুন" value={q} onChange={(e) => setQ(e.target.value)} />
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">এখনো কোনো লগ নেই।</p>}
+      <Table
+        head={["সময়", "কে", "কাজ", "বিস্তারিত"]}
+        rows={rows.map((r) => [
+          dateTimeBn(r.created_at),
+          <span>{r.actor_email || "—"}{r.actor_role && <span className="block text-xs text-muted-foreground">{r.actor_role}</span>}</span>,
+          r.action,
+          <span className="break-words">{r.detail || r.entity}</span>,
+        ])}
+      />
+    </Section>
   );
 }
