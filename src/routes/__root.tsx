@@ -125,31 +125,54 @@ function RootShell({ children }: { children: ReactNode }) {
 // looks around, then takes off again in one soft, continuous motion,
 // then the shop appears. ~3s, tap to skip, once per session, and only in
 // standalone (installed app) mode or the very first visit of a session.
+// Owner decision 2027-01-01: OFF by default — the shop opens directly.
+// Admin Settings ("show_splash") can turn it back on; the animation code
+// stays, only the default changed.
 function SplashScreen() {
   // Default gone: server-rendered HTML (and no-JS visitors) never see a
-  // splash covering the shop. The effect below decides whether this
-  // session gets the animation, then renders it.
+  // splash covering the shop. The effect below checks the admin setting
+  // first and only renders the animation when it is switched on.
   const [gone, setGone] = useState(true);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    let show = false;
-    try {
-      const standalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as { standalone?: boolean }).standalone === true;
-      show = standalone || !sessionStorage.getItem("cartiva-splash-seen");
-      sessionStorage.setItem("cartiva-splash-seen", "1");
-    } catch {
-      show = false;
-    }
-    if (!show) return;
-    setGone(false);
-    const fade = setTimeout(() => setFading(true), 2850);
-    const done = setTimeout(() => setGone(true), 3350);
+    let cancelled = false;
+    let fade: ReturnType<typeof setTimeout> | undefined;
+    let done: ReturnType<typeof setTimeout> | undefined;
+    (async () => {
+      // Read the toggle straight from the public settings table so an
+      // admin change applies on the next visit without cache delay.
+      // Missing row / any error = off (the owner's default).
+      try {
+        const { data, error } = await supabase
+          .from("site_settings")
+          .select("value")
+          .eq("key", "show_splash")
+          .maybeSingle();
+        if (error || data?.value !== "1") return;
+      } catch {
+        return;
+      }
+      if (cancelled) return;
+      let show = false;
+      try {
+        const standalone =
+          window.matchMedia("(display-mode: standalone)").matches ||
+          (window.navigator as { standalone?: boolean }).standalone === true;
+        show = standalone || !sessionStorage.getItem("cartiva-splash-seen");
+        sessionStorage.setItem("cartiva-splash-seen", "1");
+      } catch {
+        show = false;
+      }
+      if (!show || cancelled) return;
+      setGone(false);
+      fade = setTimeout(() => setFading(true), 2850);
+      done = setTimeout(() => setGone(true), 3350);
+    })();
     return () => {
-      clearTimeout(fade);
-      clearTimeout(done);
+      cancelled = true;
+      if (fade) clearTimeout(fade);
+      if (done) clearTimeout(done);
     };
   }, []);
 
