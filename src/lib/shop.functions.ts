@@ -356,6 +356,14 @@ export const signUpWithCaptcha = createServerFn({ method: "POST" })
       .maybeSingle();
     if (existing) throw new Error("এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট আছে। লগইন করুন।");
 
+    // One mobile number = one account (owner decision 2027-01-01), so the
+    // same person cannot open many accounts and pay commission to
+    // themselves. The DB unique index is the backstop; this gives Bangla.
+    const { data: phoneTaken } = await supabaseAdmin
+      .from("profiles").select("id").eq("phone", phone).maybeSingle();
+    if (phoneTaken)
+      throw new Error("এই মোবাইল নম্বর দিয়ে আগেই একটি অ্যাকাউন্ট আছে। সেই অ্যাকাউন্টে লগইন করুন।");
+
     // Created already confirmed: no verification email, no waiting.
     const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email,

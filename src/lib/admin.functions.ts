@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { normalizeBdPhone } from "@/lib/format";
 
 async function assertAdmin(supabase: SupabaseClient<Database>, userId: string) {
   const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
@@ -65,6 +66,7 @@ const SETTING_KEYS = [
   "delivery_charge_dhaka",
   "delivery_charge_outside",
   "free_delivery_min",
+  "commission_min_paid",
 ];
 
 export const getCommissionSettings = createServerFn({ method: "GET" })
@@ -932,9 +934,9 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
       const password = data.password ?? "";
       if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
         throw new Error("পাসওয়ার্ড দুর্বল: কমপক্ষে ৮ অক্ষর, ইংরেজি অক্ষর ও সংখ্যা দুটোই থাকতে হবে");
-      const phone = (data.phone ?? "").trim().slice(0, 20);
-      if (phone && !/^[+0-9][0-9\s-]{9,18}$/.test(phone))
-        throw new Error("মোবাইল নম্বর সঠিকভাবে দিন, অথবা ঘরটি খালি রাখুন");
+      const phone = normalizeBdPhone((data.phone ?? "").trim().slice(0, 20));
+      if (phone && !/^01[3-9]\d{8}$/.test(phone))
+        throw new Error("মোবাইল নম্বর সঠিকভাবে দিন (01XXXXXXXXX), অথবা ঘরটি খালি রাখুন");
       const referrer = (data.referrer ?? "").trim().slice(0, 200);
       const role = data.role === "admin" ? "admin" : "user";
       return { fullName, email, password, phone, referrer, role, isActive: !!data.isActive };
@@ -951,6 +953,12 @@ export const createUserByAdmin = createServerFn({ method: "POST" })
       .ilike("email", data.email)
       .maybeSingle();
     if (existing) throw new Error("এই ইমেইল দিয়ে আগেই একটি অ্যাকাউন্ট আছে");
+    if (data.phone) {
+      const { data: phoneTaken } = await supabaseAdmin
+        .from("profiles").select("id, full_name").eq("phone", data.phone).maybeSingle();
+      if (phoneTaken)
+        throw new Error(`এই মোবাইল নম্বর দিয়ে আগেই একটি অ্যাকাউন্ট আছে (${phoneTaken.full_name || "নামহীন"})। এক নম্বরে একটাই অ্যাকাউন্ট হবে।`);
+    }
 
     // Resolve referrer by referral code or email, before creating.
     let referrerCode = "";
@@ -1446,9 +1454,9 @@ export const updateUserProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { userId: string; fullName: string; phone: string }) => {
     const fullName = (data.fullName ?? "").trim().slice(0, 100);
-    const phone = (data.phone ?? "").trim().slice(0, 20);
+    const phone = normalizeBdPhone((data.phone ?? "").trim().slice(0, 20));
     if (fullName.length < 2) throw new Error("নাম সঠিকভাবে লিখুন");
-    if (phone && !phoneOk(phone)) throw new Error("মোবাইল নম্বর সঠিকভাবে দিন, অথবা ঘরটি খালি রাখুন");
+    if (phone && !/^01[3-9]\d{8}$/.test(phone)) throw new Error("মোবাইল নম্বর সঠিকভাবে দিন (01XXXXXXXXX), অথবা ঘরটি খালি রাখুন");
     return { userId: data.userId, fullName, phone };
   })
   .handler(async ({ data, context }) => {
@@ -1458,7 +1466,11 @@ export const updateUserProfile = createServerFn({ method: "POST" })
       .from("profiles")
       .update({ full_name: data.fullName, phone: data.phone })
       .eq("id", data.userId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (/profiles_phone_unique|duplicate key/i.test(error.message))
+        throw new Error("এই মোবাইল নম্বর দিয়ে আগেই অন্য একটি অ্যাকাউন্ট আছে। এক নম্বরে একটাই অ্যাকাউন্ট হবে।");
+      throw new Error(error.message);
+    }
     return { ok: true };
   });
 
@@ -1808,6 +1820,7 @@ const COMMISSION_DEFAULTS: Record<string, number> = {
   delivery_charge_dhaka: 60,
   delivery_charge_outside: 120,
   free_delivery_min: 0,
+  commission_min_paid: 340,
 };
 
 export const resetCommissionSettings = createServerFn({ method: "POST" })

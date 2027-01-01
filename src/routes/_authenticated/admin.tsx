@@ -121,6 +121,7 @@ const RULE_FIELDS: { key: string; label: string; hint?: string }[] = [
   { key: "delivery_charge_dhaka", label: "ডেলিভারি চার্জ — ঢাকা (৳)" },
   { key: "delivery_charge_outside", label: "ডেলিভারি চার্জ — ঢাকার বাইরে (৳)" },
   { key: "free_delivery_min", label: "ফ্রি ডেলিভারি সর্বনিম্ন অর্ডার (৳, ০ = বন্ধ)" },
+  { key: "commission_min_paid", label: "কমিশন পেতে package-এর পরিশোধিত মূল্য কমপক্ষে (৳)", hint: "ছাড়ের পর package-এর দাম এর কম হলে (যেমন 100% coupon-এ ফ্রি) কোনো কমিশন যাবে না। Default ৩৪০ = পুরো ৮ লেভেলের মোট।" },
 ];
 
 function AdminPanel() {
@@ -2894,9 +2895,9 @@ function Transactions({ data }: { data: AdminData }) {
 
   return (
     <div className="space-y-5">
-      <Section title="ম্যানুয়াল লেনদেন যোগ (ওয়ালেট সমন্বয়)">
+      <Section title="ম্যানুয়াল কমিশন / ওয়ালেট টাকা দিন">
         <p className="mb-3 text-sm text-muted-foreground">
-          যোগ করতে ধনাত্মক, কাটতে ঋণাত্মক পরিমাণ দিন। ব্যালেন্স ও লেজার একসঙ্গে মিলবে, ইউজার নোটিফিকেশন পাবেন।
+          মালিক চাইলে যেকোনো ইউজারকে এখান থেকে সরাসরি কমিশন/টাকা দিতে পারবেন (যেমন single পণ্যের জন্য)। যোগ করতে ধনাত্মক, কাটতে ঋণাত্মক পরিমাণ দিন। ব্যালেন্স ও লেজার একসঙ্গে মিলবে, ইউজার নোটিফিকেশন পাবেন।
         </p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm text-muted-foreground">
@@ -2916,7 +2917,7 @@ function Transactions({ data }: { data: AdminData }) {
           </label>
           <label className="text-sm text-muted-foreground lg:col-span-2">
             কারণ / বিবরণ *
-            <input className={`${inputCls} mt-1`} value={form.description} placeholder="কেন এই সমন্বয়?" onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <input className={`${inputCls} mt-1`} value={form.description} placeholder="যেমন: ম্যানুয়াল কমিশন" onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </label>
         </div>
         <button
@@ -3644,6 +3645,7 @@ function Rules() {
                 value={values[f.key] ?? ""}
                 onChange={(e) => setForm({ ...values, [f.key]: e.target.value })}
               />
+              {f.hint && <span className="mt-1 block text-xs text-muted-foreground">{f.hint}</span>}
             </div>
           ))}
         </div>
@@ -3660,6 +3662,9 @@ function Rules() {
                 : " — সতর্কতা: মালিকের নিয়ম মোট ৳৩৪০ (১০০/৮০/৫০/২০/২০/২০/২০/৩০)। ইচ্ছা করে বদলালে সংরক্ষণ করুন।"}
               <span className="mt-1 block">
                 ইনঅ্যাক্টিভ অ্যাকাউন্ট কমিশন পাবে না এবং লেভেলও দখল করবে না — উপরের অ্যাক্টিভরা এক ধাপ এগিয়ে টাকা পাবেন।
+              </span>
+              <span className="mt-1 block">
+                ছাড়ের পর package-এর পরিশোধিত মূল্য উপরের সীমার (default ৳৩৪০) কম হলে — যেমন 100% coupon-এ ফ্রি package — কোনো কমিশন যাবে না, তবে ক্রেতার অ্যাকাউন্ট অ্যাক্টিভ হবে।
               </span>
               <span className="mt-1 block">
                 কমিশন শুধুমাত্র package পণ্যে হবে — single পণ্যের অর্ডারে কমিশন ৳০। Package+single মিশ্র অর্ডারে কমিশন একবারই যাবে। কোন পণ্যে কমিশন হবে তা পণ্য এডিটের “কমিশন হবে (package)” চিহ্ন থেকে বদলানো যায়।
