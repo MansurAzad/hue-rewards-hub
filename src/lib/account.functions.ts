@@ -402,7 +402,7 @@ export const updateProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { full_name: string; phone: string; avatar_url?: string }) => {
     const full_name = data.full_name.trim();
-    const phone = data.phone.trim();
+    const phone = normalizeBdPhone(data.phone.trim());
     if (full_name.length < 2 || full_name.length > 100) throw new Error("নাম সঠিকভাবে লিখুন");
     if (phone && !/^01[3-9]\d{8}$/.test(phone)) throw new Error("সঠিক মোবাইল নম্বর দিন");
     const avatar_url = (data.avatar_url ?? "").trim();
@@ -420,7 +420,11 @@ export const updateProfile = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("profiles").update(data).eq("id", context.userId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (/profiles_phone_unique|duplicate key/i.test(error.message))
+        throw new Error("এই মোবাইল নম্বর দিয়ে আগেই একটি অ্যাকাউন্ট আছে। অন্য নম্বর দিন।");
+      throw new Error(error.message);
+    }
     return { ok: true };
   });
 
